@@ -17,7 +17,7 @@ class Refill: Page {
           let id = next.loads[index].id
           next.loads[index].count += counts[id] ?? 0
         }
-        next.restocks.append(Restock(counts: counts))
+        next.restocks.append(Restock(time: shift.timestamp(), counts: counts))
         if write({ $0.active = next }) { back() }
       })
   }

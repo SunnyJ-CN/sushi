@@ -67,6 +67,21 @@ struct Shift: Codable {
   var restocks: [Restock] = []
   var id = UUID().uuidString
   var start = Date()
+  #if DEBUG
+    var clockOffset: TimeInterval?
+    mutating func simulateStart(_ date: Date, place: String, now: Date = Date()) {
+      start = date
+      self.place = place
+      clockOffset = date.timeIntervalSince(now)
+    }
+  #endif
+  func timestamp(now: Date = Date()) -> Date {
+    #if DEBUG
+      return now.addingTimeInterval(clockOffset ?? 0)
+    #else
+      return now
+    #endif
+  }
   var end: Date?
   var place = ""
   var weather = ""

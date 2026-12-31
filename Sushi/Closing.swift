@@ -8,7 +8,7 @@ class Closing: Page {
   override func viewDidLoad() {
     super.viewDidLoad()
     shift.prepare()
-    end.date = shift.end ?? Date()
+    end.date = shift.end ?? shift.timestamp()
   }
   func update() {
     shift.end = end.date
@@ -17,15 +17,21 @@ class Closing: Page {
       ?? ("营业额 " + money(shift.revenue) + "   毛利 " + (shift.profit.map(money) ?? "缺成本"))
   }
   override func drawPage() {
-    let begin = UIDatePicker()
-    begin.date = shift.start
-    begin.addAction(
-      UIAction { [unowned self, weak begin] _ in
-        shift.start = begin?.date ?? shift.start
-        update()
-      }, for: .valueChanged)
+    #if DEBUG
+      let begin = UIDatePicker()
+      begin.date = shift.start
+      begin.addAction(
+        UIAction { [unowned self, weak begin] _ in
+          shift.start = begin?.date ?? shift.start
+          update()
+        }, for: .valueChanged)
+      add(label("开摊与收摊时间", 18), begin, end)
+    #else
+      add(
+        label("开摊  " + shift.start.formatted(date: .abbreviated, time: .shortened), 16),
+        label(shift.place, 14), row(label("收摊", 16), end))
+    #endif
     add(
-      label("开摊与收摊时间", 18), begin, end,
       label("按口味盘点。报废和赠送自留都不算收入。已记折价自动带入，只需增加漏记的部分。现金和电子支付统一按售价计算。"))
     if shift.profit == nil {
       add(
@@ -109,7 +115,9 @@ class Closing: Page {
       button("确认收摊", true) { [unowned self] in
         update()
         if let error = shift.problem { return alert(error) }
-        guard end.date <= Date() else { return alert("收摊时间不能晚于现在") }
+        #if !DEBUG
+          guard end.date <= Date() else { return alert("收摊时间不能晚于现在") }
+        #endif
         let n = shift.loads.reduce(0) { $0 + shift.sold($1) }
         alert("共售出 \(n) 个，营业额 " + money(shift.revenue) + "。未报废或自留的余量都按已售计算，确认吗？") { [weak self] in
           self?.finish()

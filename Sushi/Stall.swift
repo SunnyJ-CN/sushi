@@ -121,9 +121,12 @@ class Stall: Page, UIScrollViewDelegate {
       button("开始营业", true) { [unowned self] in
         var next = draft
         next.loads.removeAll { $0.count <= 0 }
-        guard !next.loads.isEmpty, start.date <= Date() else { return alert("请选择寿司并检查开始时间") }
-        next.start = start.date
-        next.place = place.entry
+        guard !next.loads.isEmpty else { return alert("请选择寿司") }
+        #if DEBUG
+          next.simulateStart(start.date, place: place.entry)
+        #else
+          next.start = Date()
+        #endif
         next.supplies = book.items.filter { $0.kind == .pack }
         for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
         if write({ $0.active = next }) {

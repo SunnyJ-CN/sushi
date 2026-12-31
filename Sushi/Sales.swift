@@ -35,7 +35,7 @@ extension Stall {
       if let edit {
         next.sales[edit] = sale
       } else {
-        sale.time = Date()
+        sale.time = shift.timestamp()
         next.sales.append(sale)
       }
       if host?.write({ $0.active = next }) == true {

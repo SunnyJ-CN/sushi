@@ -25,3 +25,18 @@ assert(Journal(directory: fresh).book.items.count == restored.book.items.count)
 let untouched = try Data(contentsOf: legacy)
 assert(untouched == Data("legacy".utf8))
 print("通过：首次启动、持久化、清空、重装及旧数据隔离，初始条数", restored.book.items.count)
+let now = Date(timeIntervalSince1970: 1_800_000_000)
+var testShift = Shift()
+#if DEBUG
+  for delta in [-86400.0, 86400.0] {
+    testShift.simulateStart(now.addingTimeInterval(delta), place: "测试街", now: now)
+    let saved = try JSONDecoder().decode(Shift.self, from: JSONEncoder().encode(testShift))
+    assert(
+      saved.place == "测试街"
+        && saved.timestamp(now: now.addingTimeInterval(3600))
+          == saved.start.addingTimeInterval(3600)
+    )
+  }
+#else
+  assert(testShift.timestamp(now: now) == now)
+#endif
