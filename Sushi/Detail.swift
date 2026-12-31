@@ -5,8 +5,51 @@ final class Detail: Page {
   private let ink = UIColor(red: 0.32, green: 0.23, blue: 0.16, alpha: 1)
   private let muted = UIColor(red: 0.39, green: 0.42, blue: 0.34, alpha: 1)
 
+  // Keep the action outside the scroll view so the recipe can move underneath it.
+  private lazy var recordButton: UIButton = {
+    var config = UIButton.Configuration.filled()
+    config.cornerStyle = .capsule
+    config.baseBackgroundColor = green
+    config.baseForegroundColor = .white
+    config.image = UIImage(named: "catalog-add")?.withRenderingMode(.alwaysOriginal)
+    config.imagePadding = 8
+    config.title = "记一批"
+    config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { input in
+      var output = input
+      output.font = .systemFont(ofSize: 18, weight: .bold)
+      return output
+    }
+    config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 26)
+    let control = UIButton(
+      configuration: config,
+      primaryAction: UIAction { [weak self] _ in
+        guard let self, let item = self.book.item(self.key) else { return }
+        self.editBatch(item, nil)
+      })
+    control.layer.shadowColor = green.cgColor
+    control.layer.shadowOpacity = 0.28
+    control.layer.shadowOffset = CGSize(width: 0, height: 5)
+    control.layer.shadowRadius = 9
+    control.translatesAutoresizingMaskIntoConstraints = false
+    return control
+  }()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.addSubview(recordButton)
+    NSLayoutConstraint.activate([
+      recordButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      recordButton.bottomAnchor.constraint(
+        equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+      recordButton.heightAnchor.constraint(equalToConstant: 56),
+      recordButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 158),
+    ])
+  }
+
   override func drawPage() {
     guard let item = book.item(key) else { return }
+    recordButton.isHidden = item.parts.isEmpty
+    scroll.contentInset.bottom = recordButton.isHidden ? 0 : 80
     title = item.name
     navigationItem.backButtonDisplayMode = .minimal
     let edit = UIBarButtonItem(
