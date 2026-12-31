@@ -31,20 +31,17 @@ class Tabs: UITabBarController {
   override func viewDidLoad() {
     super.viewDidLoad()
     let names = ["寿司", "食材", "开始出摊", "耗材", "数据"]
-    let icons = [
-      "takeoutbag.and.cup.and.straw", "leaf", "plus.circle.fill", "shippingbox", "chart.bar",
-    ]
+    let icons = ["tab-sushi", "tab-food", "tab-stall", "tab-pack", "tab-data"]
     let pages: [Page] = [Catalog(.sushi), Catalog(.food), Stall(), Catalog(.pack), Dashboard()]
     viewControllers = pages.enumerated().map { i, p in
       p.title = names[i]
       let nav = UINavigationController(rootViewController: p)
-      let icon = UIImage(
-        systemName: icons[i],
-        withConfiguration: UIImage.SymbolConfiguration(pointSize: i == 2 ? 33 : 19, weight: .medium)
-      )
-      nav.tabBarItem = UITabBarItem(
-        title: names[i],
-        image: i == 2 ? icon?.withTintColor(coral, renderingMode: .alwaysOriginal) : icon, tag: i)
+      let icon = UIImage(named: icons[i])?.withRenderingMode(.alwaysOriginal)
+      let item = UITabBarItem(title: names[i], image: icon, tag: i)
+      item.setTitleTextAttributes([.foregroundColor: green], for: .normal)
+      item.setTitleTextAttributes(
+        [.foregroundColor: coral, .font: UIFont.boldSystemFont(ofSize: 11)], for: .selected)
+      nav.tabBarItem = item
       return nav
     }
     tabBar.backgroundColor = paper
