@@ -59,7 +59,12 @@ class Catalog: Page {
         card(
           label("从第一份配方开始", 19), label("建议先建食材，再搭配寿司。也可导入 4 款示例军舰及其食材。"),
           button("导入示例") { [unowned self] in
-            if write({ $0.items += Book.sample().items.filter { $0.kind != .pack } }) { refresh() }
+            if write({ b in
+              let sample = Book.sample()
+              b.items += sample.items.filter { $0.kind != .pack }
+            }) {
+              refresh()
+            }
           }))
     }
     filter()
@@ -153,7 +158,7 @@ class Editor: Page {
     i.name = name.entry
     i.price = Int((yuan * 100).rounded())
     i.parts = parts
-    i.unit = unit
+    i.unit = kind == .food && !parts.isEmpty && ["饭团", "米饭"].contains(i.name) ? "份" : unit
     i.size = size.number
     i.perGuest = per
     func reachesSelf(_ key: String) -> Bool {
@@ -167,7 +172,14 @@ class Editor: Page {
         b.items.append(i)
       }
     }) {
-      back()
+      if original == nil && kind != .pack, let nav = navigationController {
+        let detail = Detail()
+        detail.key = i.id
+        detail.hidesBottomBarWhenPushed = true
+        nav.setViewControllers(Array(nav.viewControllers.dropLast()) + [detail], animated: true)
+      } else {
+        back()
+      }
     }
   }
 }
@@ -187,7 +199,7 @@ class Detail: Page {
           p.kind = i.kind
           push(p, "编辑")
         }))
-    if i.kind != .pack { illustrations(i) }
+    if i.kind == .pack && i.price == 0 { add(label("还未填写价格。在编辑资料中填入整包价格与件数。", 14, coral)) }
     if !i.parts.isEmpty {
       batches(i)
       add(label("累计制作 \(i.production) \(i.unit)", 19))
@@ -197,5 +209,6 @@ class Detail: Page {
         }
       }
     }
+    if i.kind != .pack { illustrations(i) }
   }
 }
