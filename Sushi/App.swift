@@ -27,12 +27,35 @@ class Window: UIResponder, UIWindowSceneDelegate {
 let green = UIColor(red: 0.16, green: 0.36, blue: 0.29, alpha: 1)
 let coral = UIColor(red: 0.76, green: 0.29, blue: 0.19, alpha: 1)
 let paper = UIColor(red: 1, green: 0.98, blue: 0.94, alpha: 1)
-class Tabs: UITabBarController {
+class Tabs: UITabBarController, UITabBarControllerDelegate {
+  private let stallEntry = UIViewController()
+  private let stallNavigation = UINavigationController(rootViewController: Stall())
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    stallEntry.navigationController?.tabBarItem.title =
+      Journal.shared.book.active == nil ? "开始出摊" : "回到摊位"
+  }
+
+  func tabBarController(
+    _ tabBarController: UITabBarController, shouldSelect viewController: UIViewController
+  ) -> Bool {
+    guard viewController === stallEntry.navigationController else { return true }
+    guard presentedViewController == nil else { return false }
+    stallNavigation.modalPresentationStyle = .fullScreen
+    stallNavigation.modalTransitionStyle = .coverVertical
+    present(stallNavigation, animated: true)
+    return false
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
     let names = ["寿司", "食材", "开始出摊", "耗材", "数据"]
     let icons = ["tab-sushi", "tab-food", "tab-stall", "tab-pack", "tab-data"]
-    let pages: [Page] = [Catalog(.sushi), Catalog(.food), Stall(), Catalog(.pack), Dashboard()]
+    delegate = self
+    let pages: [UIViewController] = [
+      Catalog(.sushi), Catalog(.food), stallEntry, Catalog(.pack), Dashboard()
+    ]
     viewControllers = pages.enumerated().map { i, p in
       p.title = names[i]
       let nav = UINavigationController(rootViewController: p)

@@ -125,7 +125,13 @@ class Closing: Page {
         b.active = nil
       }
     }) {
-      back()
+      if let nav = navigationController, nav.viewControllers.first is Stall {
+        nav.dismiss(animated: true) {
+          nav.popToRootViewController(animated: false)
+        }
+      } else {
+        back()
+      }
     }
   }
 }

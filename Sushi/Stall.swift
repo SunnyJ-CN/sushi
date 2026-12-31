@@ -27,6 +27,11 @@ class Stall: Page, UIScrollViewDelegate {
   override func viewDidLoad() {
     super.viewDidLoad()
     scroll.delegate = self
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      systemItem: .close,
+      primaryAction: UIAction { [weak self] _ in
+        self?.navigationController?.dismiss(animated: true)
+      })
   }
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     for case let tray as Tray in list.arrangedSubviews { tray.updateWindow() }
@@ -41,13 +46,10 @@ class Stall: Page, UIScrollViewDelegate {
   var initialized = false
   override func drawPage() {
     if let shift = book.active {
-      tabBarItem.title = "回到摊位"
-      navigationController?.tabBarItem.title = "回到摊位"
       title = "营业中"
       run(shift)
       return
     }
-    navigationController?.tabBarItem.title = "开始出摊"
     title = "开始出摊"
     if !initialized {
       initialized = true
