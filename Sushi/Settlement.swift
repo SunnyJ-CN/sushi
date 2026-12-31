@@ -11,20 +11,26 @@ extension Shift {
     return result
   }
   mutating func prepare() {
-    for l in loads where sheet[l.id] == nil {
-      sheet[l.id] = Tally(discounts: recordedDiscounts(l))
+    // Closed ledgers may contain historic sales counted by hand. Preserve them.
+    guard end == nil else { return }
+    for l in loads {
+      let discounted = sales.reduce(0) { count, sale in
+        guard let n = sale.pieces[l.id], n > 0 else { return count }
+        return count + (sale.received(l.id, in: loads) < n * l.price ? n : 0)
+      }
+      sheet[l.id] = Tally(waste: max(0, l.count - logged(l.id)), discountedFromSales: discounted)
     }
   }
   var problem: String? {
     if let end, end < start || sales.contains(where: { $0.time > end || $0.time < start }) {
       return "营业时间必须覆盖所有订单"
     }
-    var missing = 0
     for l in loads {
       guard let t = sheet[l.id] else { return "请核对" + l.name }
       let sold = sold(l)
+      if sold < logged(l.id) { return l.name + " · 流水数量超过库存，请检查订单" }
+      if t.discountedFromSales != nil { continue }
       let known = recordedDiscounts(l)
-      if sold < logged(l.id) { return l.name + " · 售出少于详单，请检查报废和自留数" }
       if t.discounts.contains(where: {
         (Int($0.key) ?? -1) < 0 || (Int($0.key) ?? 0) >= l.price || $0.value < 0
       }) {
@@ -35,9 +41,7 @@ extension Shift {
       }
       let original = logged(l.id) - known.values.reduce(0, +)
       if sold - t.discounted < original { return l.name + " · 折价量过多，检查原价详单" }
-      missing += sold - logged(l.id)
     }
-    if missing < sales.reduce(0, { $0 + $1.loose }) { return "售出量少于已记个数，请检查未分口味的订单" }
     return nil
   }
 }

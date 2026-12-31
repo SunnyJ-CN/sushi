@@ -125,6 +125,34 @@ do {
   assert(session.packCost == 0 && session.guests == 0)
 }
 print("通过：删除中间流水、仅记客单和最后一单后恢复寿司余量、耗材和客数")
+do {
+  var session = shift
+  session.prepare()
+  assert(session.revenue == 0 && Report([session]).waste == 60)
+  var order = session.order(editing: nil)
+  session.record(order, editing: nil)
+  order.pieces = [a: 3, c: 2]
+  order.lineTotals = [a: 1001]
+  session.record(order, editing: nil)
+  session.prepare()
+  assert(session.revenue == 2201 && session.guests == 2 && session.problem == nil)
+  assert(session.amount(session.loads[0]) == 1001 && session.amount(session.loads[1]) == 1200)
+  assert(session.sheet[a]?.discounted == 3 && session.sheet[c]?.discounted == 0)
+  let report = Report([session])
+  assert(report.sold == 5 && report.waste == 55 && report.discounted == 3)
+  assert(report.products[a]?.amount == 1001 && report.products[c]?.amount == 1200)
+  let saved = try JSONDecoder().decode(Shift.self, from: JSONEncoder().encode(session))
+  assert(saved.revenue == 2201 && saved.order(editing: 1).lineTotals?[a] == 1001)
+  order.lineTotals = [c: 0]
+  session.record(order, editing: 1)
+  session.prepare()
+  assert(session.revenue == 1500 && session.sheet[c]?.discounted == 2)
+  assert(session.sheet[a]?.discounted == 0)
+  session.sales.removeLast()
+  session.prepare()
+  assert(session.revenue == 0 && Report([session]).waste == 60)
+}
+print("通过：按口味修改小计、非整除折价、零元、仅记客、未售余量和删除后重算")
 for j in 0..<20 {
   var s = Sale()
   for p in packs { s.packs[p.id] = p.perGuest }
@@ -135,9 +163,13 @@ for j in 0..<20 {
   }
   shift.sales.append(s)
 }
-shift.end = Date()
 shift.prepare()
 assert(shift.sheet[a]?.discounted == 4)
+assert(shift.sold(shift.loads[0]) == 24 && shift.sold(shift.loads[1]) == 8)
+assert(shift.revenue == shift.sales.reduce(0) { $0 + $1.total })
+assert(Report([shift]).waste == 28)
+shift.end = Date()
+// Legacy records can include sales that were never entered as individual orders.
 shift.sheet[a] = Tally(waste: 4, discounts: ["400": 6])
 shift.sheet[c] = Tally(waste: 2, discounts: ["500": 4])
 assert(shift.problem == nil && shift.guests == 20)

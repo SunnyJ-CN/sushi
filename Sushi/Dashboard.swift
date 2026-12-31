@@ -10,7 +10,7 @@ class Dashboard: Page {
   func value(_ r: Report) -> Int? {
     metric == "营业额" ? r.revenue : metric == "毛利" ? r.profit : r.waste
   }
-  func display(_ n: Int?) -> String { n.map { metric == "报废" ? "\($0)个" : money($0) } ?? "缺成本" }
+  func display(_ n: Int?) -> String { n.map { metric == "未售" ? "\($0)个" : money($0) } ?? "缺成本" }
   override func drawPage() {
     let places = Set(book.shifts.map(\.place)).subtracting([""])
     let filter = button(region) {}
@@ -42,9 +42,9 @@ class Dashboard: Page {
           "\(d.guests) 客    客单 "
             + (d.guests == 0 ? "—" : money(Int((Double(d.revenue) / Double(d.guests)).rounded())))
             + "    售出 \(d.sold)/\(d.total) 个"),
-        label("售出率 " + ratio(d.sold, d.total) + "    折价 \(d.discounted)    报废 \(d.waste)")))
+        label("售出率 " + ratio(d.sold, d.total) + "    折价 \(d.discounted)    未售 \(d.waste)")))
     add(
-      choice(["营业额", "毛利", "报废"], selected: metric) { [unowned self] in
+      choice(["营业额", "毛利", "未售"], selected: metric) { [unowned self] in
         metric = $0
         refresh()
       })
@@ -87,7 +87,7 @@ class Dashboard: Page {
             s.supplies.map { p in
               p.name + " ×" + String(s.sales.reduce(0) { $0 + $1.packs[p.id, default: 0] })
             }.joined(separator: "  "), 13),
-          button("查看并更正收摊记录") { [unowned self] in
+          button("查看收摊记录") { [unowned self] in
             let p = Closing()
             p.shift = s
             push(p, "核对历史记录")
@@ -128,7 +128,7 @@ class Dashboard: Page {
         let n = value(r)
         let text =
           r.shifts.isEmpty
-          ? " " : n.map { metric == "报废" ? String($0) : yuan(Double($0)) } ?? "?"
+          ? " " : n.map { metric == "未售" ? String($0) : yuan(Double($0)) } ?? "?"
         b.setTitle("\(index+1)\n" + text, for: .normal)
         b.titleLabel?.numberOfLines = 2
         b.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -156,14 +156,14 @@ class Dashboard: Page {
   func breakdown(_ r: Report) {
     add(
       label("口味表现", 20),
-      choice(["销量", "收入", "报废", "折价"], selected: order) { [unowned self] in
+      choice(["销量", "收入", "未售", "折价"], selected: order) { [unowned self] in
         order = $0
         refresh()
       })
     func score(_ p: Product) -> Int {
       switch order {
       case "收入": return p.amount
-      case "报废": return p.waste
+      case "未售": return p.waste
       case "折价": return p.discounted
       default: return p.sold
       }
@@ -174,7 +174,7 @@ class Dashboard: Page {
           row(label(p.name, 17), label(money(p.amount), 18, coral)),
           label(
             "售出 \(p.sold)/\(p.count)   " + ratio(p.sold, p.count)
-              + "   折价 \(p.discounted)   报废 \(p.waste)"),
+              + "   折价 \(p.discounted)   未售 \(p.waste)"),
           label("扣食材后 " + (p.margin.map(money) ?? "缺成本"), 14)))
     }
     add(label("半小时客流与销量", 20), label("已知时段 \(r.known) 个，未分时段 \(r.sold-r.known) 个", 14, coral))

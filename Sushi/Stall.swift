@@ -138,8 +138,6 @@ class Stall: Page, UIScrollViewDelegate {
         guard !next.loads.isEmpty else { return alert("请选择寿司") }
         #if DEBUG
           next.simulateStart(start.date, place: place.entry)
-        #else
-          next.start = Date()
         #endif
         next.supplies = book.items.filter { $0.kind == .pack }
         for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
@@ -152,6 +150,10 @@ class Stall: Page, UIScrollViewDelegate {
   }
   func openStall(_ next: Shift) {
     guard book.active == nil else { return }
+    #if !DEBUG
+      var next = next
+      next.start = Date()
+    #endif
     if write({ $0.active = next }) {
       draft = Shift()
       #if DEBUG

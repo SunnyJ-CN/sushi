@@ -65,9 +65,17 @@ struct Sale: Codable, Equatable {
   var packs: Counts = [:]
   fileprivate(set) var loose = 0
   var quantity: Int { pieces.values.reduce(0, +) }
+  var lineTotals: Counts?
   var manualTotal: Int?
   var total: Int { manualTotal ?? subtotal }
-  var subtotal: Int { pieces.reduce(0) { $0 + $1.value * prices[$1.key, default: 0] } }
+  func lineTotal(_ id: String) -> Int {
+    guard let count = pieces[id], count > 0 else { return 0 }
+    return lineTotals?[id] ?? count * prices[id, default: 0]
+  }
+  var subtotal: Int { pieces.keys.reduce(0) { $0 + lineTotal($1) } }
+  func received(_ id: String, in loads: [Load]) -> Int {
+    lineTotal(id) + adjustment(for: id, in: loads)
+  }
 
   // Round cumulative shares so the last flavor absorbs any fractional cent.
   func adjustment(for id: String, in loads: [Load]) -> Int {
@@ -81,7 +89,7 @@ struct Sale: Codable, Equatable {
     var previous = 0
     for load in loads {
       guard let count = pieces[load.id] else { continue }
-      let amount = count * prices[load.id, default: 0]
+      let amount = lineTotal(load.id)
       let next = previous + (base == 0 ? count : amount)
       if load.id == id { return share(next) - share(previous) - amount }
       previous = next
@@ -104,7 +112,10 @@ struct Sale: Codable, Equatable {
 struct Tally: Codable {
   var waste = 0, other = 0
   var discounts: Counts = [:]
-  var discounted: Int { discounts.values.reduce(0, +) }
+  // Older ledgers stored manually counted discount bands instead.
+  var discountedFromSales: Int?
+  var discounted: Int { discountedFromSales ?? discounts.values.reduce(0, +) }
+  var unsold: Int { waste + other }
 }
 struct Restock: Codable {
   var time = Date()
@@ -178,10 +189,13 @@ struct Shift: Codable {
   }
   func sold(_ l: Load) -> Int {
     let t = sheet[l.id] ?? Tally()
-    return l.count - t.waste - t.other
+    return l.count - t.unsold
   }
   func amount(_ l: Load) -> Int {
     let t = sheet[l.id] ?? Tally()
+    if t.discountedFromSales != nil {
+      return sales.reduce(0) { $0 + $1.received(l.id, in: loads) }
+    }
     return (sold(l) - t.discounted) * l.price
       + sales.reduce(0) { $0 + $1.adjustment(for: l.id, in: loads) }
       + t.discounts.reduce(0) { $0 + (Int($1.key) ?? 0) * $1.value }

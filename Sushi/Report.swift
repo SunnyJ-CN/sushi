@@ -25,12 +25,12 @@ struct Report {
         let n = s.sold(l)
         sold += n
         total += l.count
-        waste += t.waste
+        waste += t.unsold
         discounted += t.discounted
         var item = products[l.id] ?? Product(name: l.name)
         item.sold += n
         item.count += l.count
-        item.waste += t.waste
+        item.waste += t.unsold
         item.discounted += t.discounted
         item.amount += s.amount(l)
         if let c = l.cost { item.cost? += c * Double(l.count) } else { item.cost = nil }
