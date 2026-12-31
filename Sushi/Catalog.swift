@@ -129,7 +129,7 @@ private final class CatalogCell: UIControl {
   required init?(coder: NSCoder) { fatalError() }
 }
 
-class Editor: Page {
+final class Editor: EditingPage {
   var draftArtwork = [String: String]()
   let newID = UUID().uuidString
   var itemID: String { original?.id ?? newID }
@@ -154,6 +154,13 @@ class Editor: Page {
     } else if kind == .sushi {
       parts = book.items.filter { $0.name == "饭团" && $0.kind == .food }.map(\.id)
     }
+    trackDraft(
+      kind.rawValue + "资料",
+      read: { [unowned self] in
+        ItemDraft(
+          name: name.entry, price: price.entry, size: size.entry, unit: unit,
+          perGuest: per, parts: parts, artwork: draftArtwork)
+      }, save: { [weak self] in self?.save(exitAfterSaving: true) })
   }
   override func drawPage() {
     navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -183,7 +190,7 @@ class Editor: Page {
     }
     illustrations()
   }
-  func save() {
+  func save(exitAfterSaving: Bool = false) {
     guard !name.entry.isEmpty,
       !book.items.contains(where: {
         $0.kind == kind && $0.name == name.entry && $0.id != original?.id
@@ -214,7 +221,8 @@ class Editor: Page {
       if let onCreated {
         onCreated(i)
         back()
-      } else if original == nil && kind != .pack, let nav = navigationController {
+      } else if !exitAfterSaving && original == nil && kind != .pack, let nav = navigationController
+      {
         let detail = Detail()
         detail.key = i.id
         detail.hidesBottomBarWhenPushed = true

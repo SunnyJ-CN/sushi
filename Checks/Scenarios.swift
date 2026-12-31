@@ -188,3 +188,27 @@ assert(originalDraft != BatchDraft(date: earlier, count: "11", amounts: ["rice":
 assert(originalDraft != BatchDraft(date: earlier, count: "10", amounts: ["rice":""]))
 assert(BatchDraft(date: earlier, count: "", amounts: ["rice":""]) != BatchDraft(date: earlier, count: "", amounts: ["rice":"0"]))
 print("通过：制作记录日期、产量、用量、清空与还原的未保存判断")
+
+let blankItem = ItemDraft(name: "", price: "", size: "1", unit: "个", perGuest: 1,
+  parts: ["ball"], artwork: [:])
+let existingItem = ItemDraft(name: "肉松寿司", price: "5", size: "1", unit: "个", perGuest: 1,
+  parts: ["ball", "floss"], artwork: ["tray": "tray-floss"])
+for baseline in [blankItem, existingItem] {
+  let changes: [(inout ItemDraft) -> Void] = [
+    { $0.name += "新" }, { $0.price = "5.5" }, { $0.size = "10" }, { $0.unit = "克" },
+    { $0.perGuest = 0 }, { $0.parts.append("nori") }, { $0.parts.removeLast() },
+    { $0.artwork["tray"] = "tray-roe" }, { $0.artwork["sticker"] = "sticker-egg" },
+  ]
+  for change in changes {
+    var edited = baseline
+    change(&edited)
+    assert(edited != baseline)
+  }
+  var reverted = baseline
+  reverted.parts.append("nori")
+  reverted.parts.removeLast()
+  reverted.artwork["tray"] = "tray-roe"
+  reverted.artwork["tray"] = baseline.artwork["tray"]
+  assert(reverted == baseline)
+}
+print("通过：档案新增与编辑的文字、价格、净含量、单位、每客用量、配方和配图变更及还原")

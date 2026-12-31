@@ -267,3 +267,13 @@ struct BatchDraft: Equatable {
   let count: String
   let amounts: [String: String]
 }
+
+struct ItemDraft: Equatable {
+  var name: String
+  var price: String
+  var size: String
+  var unit: String
+  var perGuest: Int
+  var parts: [String]
+  var artwork: [String: String]
+}
