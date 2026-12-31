@@ -47,7 +47,9 @@ for item in b.items where item.kind != .pack {
 }
 print("通过：五种口味、全部离线素材、重复导入与原料引用")
 var weighted = sushi[0]
-weighted.batches.append(Batch(yield: 20, used: [weighted.parts.last!: 140]))
+var second = weighted.batches[0].used
+second[weighted.parts.last!] = 140
+weighted.batches.append(Batch(yield: 20, used: second))
 assert(weighted.average(weighted.parts.last!) == 8)
 let packs = b.items.filter { $0.kind == .pack }
 assert(Set(Book.starter().items.map(\.name)) == Set(["盒子", "竹签", "筷子", "袋子"]))
@@ -110,3 +112,18 @@ assert(Artwork.icon(for: .food).asset(for: "饭团") == "ingredient-ball")
 assert(Artwork.tray.asset(for: "海草寿司") == "tray-wakame")
 assert(FileManager.default.fileExists(atPath: "Sushi/Assets.xcassets/mystery.imageset/mystery.png"))
 print("通过：三类档案和摆盘的内置配图与默认图")
+
+var revised = sushi[0]
+let originalBatch = revised.batches[0]
+assert(revised.parts.compactMap { b.portionCost($0, in: revised) }.reduce(0,+) == b.cost(revised.id))
+let crab = sushi[1].parts.last!
+revised.parts.append(crab)
+assert(revised.production == 0 && b.portionCost(crab, in: revised) == nil)
+var revisedUsage = originalBatch.used
+revisedUsage[crab] = 50
+revised.batches.append(Batch(yield: 10, used: revisedUsage))
+assert(revised.production == 10 && revised.average(crab) == 5)
+assert(b.portionCost(crab, in: revised) == 45)
+revised.parts.removeAll { $0 == crab }
+assert(revised.production == originalBatch.yield && revised.batches.count == 2)
+print("通过：配方分项成本、增减原料与历史样本隔离")

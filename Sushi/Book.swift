@@ -29,9 +29,13 @@ struct Item: Codable {
   var parts: [String] = []
   var batches: [Batch] = []
   var perGuest = 1
-  var production: Int { batches.filter(\.enabled).reduce(0) { $0 + $1.yield } }
+  func matchesRecipe(_ batch: Batch) -> Bool {
+    Set(batch.used.keys) == Set(parts)
+  }
+  var samples: [Batch] { batches.filter { $0.enabled && matchesRecipe($0) } }
+  var production: Int { samples.reduce(0) { $0 + $1.yield } }
   func average(_ key: String) -> Double {
-    batches.filter(\.enabled).reduce(0.0) { $0 + ($1.used[key] ?? 0) } / Double(max(1, production))
+    samples.reduce(0.0) { $0 + ($1.used[key] ?? 0) } / Double(max(1, production))
   }
 }
 struct Load: Codable {
@@ -107,14 +111,18 @@ struct Book: Codable {
   var shifts: [Shift] = []
   var active: Shift?
   func item(_ id: String) -> Item? { items.first { $0.id == id } }
+  func portionCost(_ part: String, in item: Item, seen: Set<String> = []) -> Double? {
+    guard item.production > 0, item.parts.contains(part) else { return nil }
+    return cost(part, seen: seen.union([item.id])).map { $0 * item.average(part) }
+  }
   func cost(_ id: String, seen: Set<String> = []) -> Double? {
     guard let i = item(id), !seen.contains(id) else { return nil }
     if i.parts.isEmpty { return i.kind == .sushi ? nil : Double(i.price) / i.size }
     guard i.production > 0 else { return nil }
     var total = 0.0
     for k in i.parts {
-      guard let c = cost(k, seen: seen.union([id])) else { return nil }
-      total += i.average(k) * c
+      guard let c = portionCost(k, in: i, seen: seen) else { return nil }
+      total += c
     }
     return total
   }
