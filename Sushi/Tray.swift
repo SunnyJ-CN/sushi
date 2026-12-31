@@ -126,12 +126,12 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
       guard dirty.intersects(r), let l = load(at: i) else { continue }
       images[l.id]?.draw(in: r)
       if selected.contains(i) {
-        coral.setStroke()
+        green.setStroke()
         let path = UIBezierPath(roundedRect: r, cornerRadius: r.width / 2)
         path.lineWidth = 3
         path.stroke()
         let dot = CGRect(x: r.midX - 9, y: r.midY - 9, width: 18, height: 18)
-        coral.setFill()
+        green.setFill()
         UIBezierPath(ovalIn: dot).fill()
         UIImage(systemName: "checkmark")?.withTintColor(.white, renderingMode: .alwaysOriginal)
           .draw(in: dot.insetBy(dx: 3, dy: 3))

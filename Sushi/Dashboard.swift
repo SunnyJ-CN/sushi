@@ -135,7 +135,7 @@ class Dashboard: Page {
         b.titleLabel?.textAlignment = .center
         b.titleLabel?.adjustsFontSizeToFitWidth = true
         b.setTitleColor(selected ? .white : green, for: .normal)
-        b.backgroundColor = selected ? coral : r.shifts.isEmpty ? .clear : paper
+        b.backgroundColor = selected ? green : r.shifts.isEmpty ? .clear : paper
         b.layer.cornerRadius = 9
         b.heightAnchor.constraint(equalToConstant: 44).isActive = true
         b.addAction(

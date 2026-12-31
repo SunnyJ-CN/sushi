@@ -88,9 +88,9 @@ class Tabs: UITabBarController, UITabBarControllerDelegate {
       let nav = UINavigationController(rootViewController: p)
       let icon = UIImage(named: icons[i])?.withRenderingMode(.alwaysOriginal)
       let item = UITabBarItem(title: names[i], image: icon, tag: i)
-      item.setTitleTextAttributes([.foregroundColor: green], for: .normal)
+      item.setTitleTextAttributes([.foregroundColor: green.withAlphaComponent(0.7)], for: .normal)
       item.setTitleTextAttributes(
-        [.foregroundColor: coral, .font: UIFont.boldSystemFont(ofSize: 11)], for: .selected)
+        [.foregroundColor: green, .font: UIFont.boldSystemFont(ofSize: 11)], for: .selected)
       nav.tabBarItem = item
       return nav
     }
@@ -110,7 +110,7 @@ func button(_ title: String, _ primary: Bool = false, _ action: @escaping () -> 
   cfg.title = title
   cfg.cornerStyle = .large
   cfg.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 9, bottom: 8, trailing: 9)
-  cfg.baseBackgroundColor = primary ? coral : green.withAlphaComponent(0.09)
+  cfg.baseBackgroundColor = primary ? green : green.withAlphaComponent(0.09)
   cfg.baseForegroundColor = primary ? .white : green
   let b = UIButton(configuration: cfg, primaryAction: UIAction { _ in action() })
   b.titleLabel?.adjustsFontSizeToFitWidth = true

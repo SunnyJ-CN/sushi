@@ -142,7 +142,8 @@ extension Stall {
     var style = UIButton.Configuration.filled()
     style.title = "收摊"
     style.cornerStyle = .capsule
-    style.baseBackgroundColor = coral
+    style.baseBackgroundColor = UIColor(red: 0.99, green: 0.84, blue: 0.52, alpha: 1)
+    style.baseForegroundColor = UIColor(red: 0.32, green: 0.21, blue: 0.09, alpha: 1)
     style.contentInsets = .init(top: 7, leading: 15, bottom: 7, trailing: 15)
     let close = UIButton(
       configuration: style,
