@@ -62,19 +62,6 @@ class Catalog: Page {
         self.push(editor, "添加" + self.kind.rawValue)
       }, for: .touchUpInside)
     add(row(label(kind.rawValue + "手帐", 24), create), query, results)
-    if kind == .sushi {
-      add(label("内置五款军舰寿司使用示例售价与用量，正式出摊前请按实际情况调整。", 13))
-      if book.missingExamples {
-        add(
-          button("补入缺少的示例寿司和食材") { [unowned self] in
-            var next = book
-            do {
-              try next.addExamples()
-              if write({ $0 = next }) { refresh() }
-            } catch { alert(error.localizedDescription) }
-          })
-      }
-    }
     filter()
   }
   func filter() {
