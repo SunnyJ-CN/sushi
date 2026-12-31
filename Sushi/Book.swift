@@ -261,3 +261,9 @@ final class Journal {
     book = next
   }
 }
+
+struct BatchDraft: Equatable {
+  let date: Date
+  let count: String
+  let amounts: [String: String]
+}
