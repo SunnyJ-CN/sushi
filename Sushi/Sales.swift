@@ -157,5 +157,5 @@ extension Stall {
       }
     }
   }
-  func closeShift(_ shift: Shift) {}
+  func closeShift(_ shift: Shift) {let p=Closing();p.shift=shift;push(p,"收摊核对")}
 }

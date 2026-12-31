@@ -60,7 +60,6 @@ struct Shift: Codable {
   var supplies: [Item] = []
   var sales: [Sale] = []
   var sheet: [String: Tally] = [:]
-  var receipt: Int?
   var note = ""
   var guests: Int { sales.reduce(0) { $0 + $1.guests } }
   func logged(_ id: String) -> Int { sales.reduce(0) { $0 + $1.pieces[id, default: 0] } }
@@ -74,7 +73,7 @@ struct Shift: Codable {
       + t.discounts.reduce(0) { $0 + (Int($1.key) ?? 0) * $1.value }
   }
   var expected: Int { loads.reduce(0) { $0 + amount($1) } }
-  var revenue: Int { receipt ?? expected }
+  var revenue: Int { expected }
   var packCost: Int {
     Int(
       supplies.reduce(0.0) { sum, p in
