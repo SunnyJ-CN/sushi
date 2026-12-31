@@ -2,13 +2,8 @@ import UIKit
 
 extension Stall {
   func run(_ shift: Shift) {
-    let edit = editingSale
-    let loads = shift.available(editing: edit)
-    var sale = pendingOrder ?? shift.order(editing: edit)
-    // Editing a past sale can use stock already selected for the pending customer.
-    for load in loads where sale.pieces[load.id, default: 0] > load.count {
-      sale.pieces[load.id] = load.count > 0 ? load.count : nil
-    }
+    let loads = shift.available(editing: nil)
+    let sale = pendingOrder ?? shift.order(editing: nil)
     pendingOrder = sale
     configureActions(shift, loads: loads)
     let waiting = shift.sales.filter { $0.pieces.isEmpty }.count
@@ -50,13 +45,16 @@ extension Stall {
     let submit = button("", true) { [weak self] in
       guard let self, let order = pendingOrder else { return }
       var next = shift
-      next.record(order, editing: edit)
-      if write({ $0.active = next }) { resetOrder() }
+      next.record(order, editing: nil)
+      if write({ $0.active = next }) {
+        pendingOrder = nil
+        refresh()
+        scroll.contentOffset = .zero
+      }
     }
     func update(_ order: Sale) {
-      let action = edit == nil ? "记一客" : "保存修改"
       let details = order.quantity == 0 ? "" : "     \(order.quantity) 个    \(money(order.total))"
-      submit.configuration?.title = action + details
+      submit.configuration?.title = "记一客" + details
     }
     tray.changed = { [weak self] counts in
       self?.pendingOrder?.pieces = counts
@@ -70,7 +68,6 @@ extension Stall {
           self?.pendingOrder?.packs[id] = count
         })
     }
-    guard edit == nil else { return }
     let count = label("\(shift.sales.count) 单", 13, green.withAlphaComponent(0.75))
     count.textAlignment = .right
     add(row(label("本场流水", 18), count))
@@ -82,20 +79,11 @@ extension Stall {
       add(
         ledger(shift) { [weak self] index in
           guard let self else { return }
-          suspendedOrder = pendingOrder
-          pendingOrder = nil
-          editingSale = index
-          refresh()
-          scroll.contentOffset = .zero
+          let editor = ReceiptEditor(
+            shift: shift, index: index, reserved: pendingOrder?.pieces ?? [:])
+          push(editor, "修改流水")
         })
     }
-  }
-  private func resetOrder() {
-    pendingOrder = suspendedOrder
-    suspendedOrder = nil
-    editingSale = nil
-    refresh()
-    scroll.contentOffset = .zero
   }
 
   private func configureActions(_ shift: Shift, loads: [Load]) {
@@ -106,15 +94,6 @@ extension Stall {
       page.prices = order.prices
       page.apply = { [weak self] in self?.pendingOrder?.prices = $0 }
       push(page, "本单调价")
-    }
-    if editingSale != nil {
-      title = "修改流水"
-      navigationItem.rightBarButtonItems = [
-        UIBarButtonItem(
-          title: "取消修改", primaryAction: UIAction { [weak self] _ in self?.resetOrder() }),
-        UIBarButtonItem(image: UIImage(systemName: "tag"), primaryAction: adjust),
-      ]
-      return
     }
     var actions = [
       adjust,
@@ -385,4 +364,151 @@ private func ledger(_ shift: Shift, edit: @escaping (Int) -> Void) -> UIView {
       ) { edit(index) })
   }
   return sheet
+}
+
+// MARK: - 修改流水
+
+private final class ReceiptEditor: EditingPage {
+  private struct Draft: Equatable {
+    let pieces: Counts
+    let packs: Counts
+    let amount: String
+  }
+
+  private let shift: Shift
+  private let index: Int
+  private let reserved: Counts
+  private var order: Sale
+  private let amount = field("", numeric: true)
+  private let breakdown = label("", 12)
+  private var heldAmount: String?
+  private let units = label("", 13)
+
+  init(shift: Shift, index: Int, reserved: Counts) {
+    self.shift = shift
+    self.index = index
+    self.reserved = reserved
+    order = shift.order(editing: index)
+    super.init(nibName: nil, bundle: nil)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func refresh() {
+    if !isTrackingDraft { super.refresh() }
+  }
+
+  override func drawPage() {
+    let time = order.time.formatted(date: .omitted, time: .shortened)
+    let receipt = label("第 \(index + 1) 单   ·   \(time)", 14)
+    units.textAlignment = .right
+    add(row(receipt, units))
+
+    let flavors = card()
+    flavors.spacing = 6
+    for load in shift.available(editing: index) {
+      let limit = max(0, load.count - reserved[load.id, default: 0])
+      let price = order.prices[load.id] ?? load.price
+      let controls = step(order.pieces[load.id, default: 0], range: 0...max(1, limit)) {
+        [weak self] n in
+        self?.order.pieces[load.id] = n > 0 ? n : nil
+        self?.updateAmount()
+      }
+      controls.isUserInteractionEnabled = limit > 0
+      controls.alpha = limit == 0 ? 0.4 : 1
+      let detail = money(price) + " / 个" + (limit == 0 ? " · 无余量" : "")
+      flavors.addArrangedSubview(
+        line(load.name, detail, Artwork.sticker.image(load.id, name: load.name), controls))
+    }
+    add(label("寿司明细", 18), flavors)
+    if !reserved.isEmpty { add(label("已为营业页选中的寿司预留数量", 12)) }
+
+    if !shift.supplies.isEmpty {
+      let supplies = card()
+      supplies.spacing = 6
+      for item in shift.supplies {
+        let controls = step(order.packs[item.id, default: 0]) { [weak self] n in
+          self?.order.packs[item.id] = n
+        }
+        supplies.addArrangedSubview(
+          line(item.name, item.unit, Artwork.supply.image(item.id, name: item.name), controls))
+      }
+      add(label("本单耗材", 18), supplies)
+    }
+
+    amount.font = .monospacedDigitSystemFont(ofSize: 21, weight: .bold)
+    amount.textColor = green
+    amount.textAlignment = .right
+    amount.adjustsFontSizeToFitWidth = true
+    amount.minimumFontSize = 13
+    amount.clearButtonMode = .whileEditing
+    amount.accessibilityLabel = "实收总价，元"
+    amount.text = order.manualTotal.map { yuan(Double($0)) }
+    amount.addAction(UIAction { [weak self] _ in self?.updateAmount() }, for: .editingChanged)
+    let caption = UIStackView(arrangedSubviews: [label("实收总价", 18), breakdown])
+    caption.axis = .vertical
+    caption.spacing = 3
+    let payment = row(caption, label("¥", 19), amount)
+    amount.widthAnchor.constraint(equalTo: payment.widthAnchor, multiplier: 0.43).isActive = true
+    dock.addArrangedSubview(payment)
+    dock.addArrangedSubview(button("保存修改", true) { [weak self] in self?.save() })
+    updateAmount()
+    trackDraft(
+      "流水",
+      read: { [unowned self] in
+        Draft(pieces: order.pieces, packs: order.packs, amount: amount.entry)
+      }, save: { [weak self] in self?.save() })
+  }
+
+  private func line(_ name: String, _ detail: String, _ image: UIImage?, _ controls: UIView)
+    -> UIView
+  {
+    let picture = UIImageView(image: image)
+    picture.contentMode = .scaleAspectFit
+    picture.widthAnchor.constraint(equalToConstant: 42).isActive = true
+    picture.heightAnchor.constraint(equalToConstant: 48).isActive = true
+    let title = label(name, 15)
+    let subtitle = label(detail, 12, green.withAlphaComponent(0.72))
+    let text = UIStackView(arrangedSubviews: [title, subtitle])
+    text.axis = .vertical
+    text.spacing = 3
+    for field in [title, subtitle] {
+      field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      field.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
+    }
+    return row(picture, text, controls)
+  }
+
+  private func updateAmount() {
+    units.text = order.quantity == 0 ? "仅记客" : "共 \(order.quantity) 个"
+    // Switching the last piece to another flavor can briefly leave the list empty.
+    if order.quantity == 0 && amount.isEnabled {
+      heldAmount = amount.text
+      amount.text = nil
+    } else if order.quantity > 0 && !amount.isEnabled {
+      amount.text = heldAmount
+      heldAmount = nil
+    }
+    amount.isEnabled = order.quantity > 0
+    if !amount.isEnabled {
+      breakdown.text = "选好寿司后可改价"
+    } else {
+      breakdown.text = amount.entry.isEmpty ? "自动合计 · 点金额改价" : "商品小计 " + money(order.subtotal)
+    }
+    let value = amount.isEnabled ? yuan(Double(order.subtotal)) : "—"
+    amount.attributedPlaceholder = NSAttributedString(
+      string: value, attributes: [.foregroundColor: green])
+  }
+
+  private func save() {
+    var revised = order
+    if amount.entry.isEmpty {
+      revised.manualTotal = nil
+    } else {
+      guard let cents = Sale.parseTotal(amount.entry) else { return alert("请填写非负金额，最多两位小数") }
+      revised.manualTotal = cents
+    }
+    var next = shift
+    next.record(revised, editing: index)
+    if write({ $0.active = next }) { back() }
+  }
 }
