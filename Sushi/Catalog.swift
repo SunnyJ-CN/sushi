@@ -80,19 +80,60 @@ class Catalog: Page {
         kind == .sushi
         ? "售价 " + money(i.price) + "    成本 " + price
         : price + " / " + i.unit + (kind == .pack ? "    每客 ×\(i.perGuest)" : "")
-      let detail = button("查看") { [unowned self] in
-        let p = Detail()
-        p.key = i.id
-        push(p, i.name)
-      }
-      results.addArrangedSubview(
-        card(
-          row(
-            thumbnail(i), label(i.name, 19), detail),
-          label(info)))
+      let cell = CatalogCell(item: i, info: info)
+      cell.addAction(
+        UIAction { [weak self] _ in
+          let p = Detail()
+          p.key = i.id
+          self?.push(p, i.name)
+        }, for: .touchUpInside)
+      results.addArrangedSubview(cell)
     }
   }
 }
+
+private final class CatalogCell: UIControl {
+  override var isHighlighted: Bool {
+    didSet { alpha = isHighlighted ? 0.65 : 1 }
+  }
+
+  init(item: Item, info: String) {
+    super.init(frame: .zero)
+    let text = UIStackView(arrangedSubviews: [label(item.name, 18), label(info, 14)])
+    text.axis = .vertical
+    text.spacing = 4
+    text.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    let arrow = UIImageView(
+      image: UIImage(
+        systemName: "chevron.right",
+        withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
+    arrow.tintColor = green.withAlphaComponent(0.45)
+    arrow.setContentHuggingPriority(.required, for: .horizontal)
+    let icon = thumbnail(item)
+    icon.setContentHuggingPriority(.required, for: .horizontal)
+    let line = row(icon, text, arrow)
+    line.spacing = 12
+    let content = card(line)
+    content.layoutMargins = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+    content.isUserInteractionEnabled = false
+    content.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(content)
+    NSLayoutConstraint.activate([
+      content.leadingAnchor.constraint(equalTo: leadingAnchor),
+      content.trailingAnchor.constraint(equalTo: trailingAnchor),
+      content.topAnchor.constraint(equalTo: topAnchor),
+      content.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+    accessibilityLabel = item.name
+    accessibilityValue = info
+    accessibilityHint = "打开详情"
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+}
+
 class Editor: Page {
   var kind = Kind.food
   var original: Item?
