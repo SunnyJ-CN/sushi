@@ -73,6 +73,7 @@ class Dashboard: Page {
         refresh()
       })
     breakdown(period == "当天" ? d : report)
+    add(button("本机账本备份"){[unowned self] in push(Backups(),"本机账本备份")})
     for s in d.shifts {
       let caption =
         s.start.formatted(date: .omitted, time: .shortened) + " – "

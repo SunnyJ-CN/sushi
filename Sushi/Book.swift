@@ -165,6 +165,11 @@ final class Journal {
       book = Book.starter()
     }
   }
+  func restore(_ data:Data)throws{
+    let previous=try JSONDecoder().decode(Book.self,from:data)
+    try data.write(to:url,options:.atomic)
+    book=previous;unreadable=false
+  }
   func save(_ next: Book) throws {
     if unreadable { throw CocoaError(.fileReadCorruptFile) }
     try JSONEncoder().encode(next).write(to: url, options: .atomic)
