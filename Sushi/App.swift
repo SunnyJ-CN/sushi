@@ -34,7 +34,7 @@ class Tabs: UITabBarController {
     let icons = [
       "takeoutbag.and.cup.and.straw", "leaf", "plus.circle.fill", "shippingbox", "chart.bar",
     ]
-    let pages: [Page] = names.map { _ in Page() }
+    let pages: [Page] = [Catalog(.sushi),Catalog(.food),Page(),Catalog(.pack),Page()]
     viewControllers = pages.enumerated().map { i, p in
       p.title = names[i]
       let nav = UINavigationController(rootViewController: p)
