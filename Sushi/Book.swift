@@ -57,7 +57,7 @@ struct Load: Codable {
   var price: Int
   var cost: Double?
 }
-struct Sale: Codable {
+struct Sale: Codable, Equatable {
   var time = Date()
   fileprivate(set) var guests = 1
   var pieces: Counts = [:]
@@ -188,10 +188,13 @@ struct Shift: Codable {
   }
   var expected: Int { loads.reduce(0) { $0 + amount($1) } }
   var revenue: Int { expected }
+  func consumed(_ id: String) -> Int {
+    sales.reduce(0) { $0 + $1.packs[id, default: 0] }
+  }
   var packCost: Int {
     Int(
       supplies.reduce(0.0) { sum, p in
-        sum + Double(sales.reduce(0) { $0 + $1.packs[p.id, default: 0] }) * Double(p.price) / p.size
+        sum + Double(consumed(p.id)) * Double(p.price) / p.size
       }.rounded())
   }
   var foodCost: Int? {

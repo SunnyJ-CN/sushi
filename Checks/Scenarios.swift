@@ -101,6 +101,30 @@ do {
   assert(Sale.parseTotal("-1") == nil && Sale.parseTotal("1.009") == nil)
 }
 print("通过：整单调价、分摊尾差、收摊与看板金额、零元与恢复自动计价")
+do {
+  var session = shift
+  let pack = packs[0].id
+  var guest = session.order(editing: nil)
+  guest.packs[pack] = 2
+  session.record(guest, editing: nil)
+  let original = session.packCost
+  var order = session.order(editing: nil)
+  order.pieces = [a: 3, c: 2]
+  order.packs[pack] = 4
+  order.manualTotal = 1200
+  session.record(order, editing: nil)
+  session.record(guest, editing: nil)
+  assert(session.consumed(pack) == 8 && session.logged(a) == 3)
+  session.sales.remove(at: 1)
+  assert(session.guests == 2 && session.consumed(pack) == 4)
+  assert(session.available(editing: nil).map(\.count) == [40, 20])
+  assert(session.sales.allSatisfy { $0.total == 0 })
+  session.sales.removeFirst()
+  assert(session.packCost == original && session.consumed(pack) == 2)
+  session.sales.removeLast()
+  assert(session.packCost == 0 && session.guests == 0)
+}
+print("通过：删除中间流水、仅记客单和最后一单后恢复寿司余量、耗材和客数")
 for j in 0..<20 {
   var s = Sale()
   for p in packs { s.packs[p.id] = p.perGuest }

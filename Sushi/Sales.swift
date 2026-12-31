@@ -77,7 +77,12 @@ extension Stall {
       add(card(empty))
     } else {
       add(
-        ledger(shift) { [weak self] index in
+        Ledger(
+          shift,
+          remove: { [weak self] index in
+            self?.confirmRemoval(shift, index: index) { [weak self] in self?.refresh() }
+          }
+        ) { [weak self] index in
           guard let self else { return }
           let editor = ReceiptEditor(
             shift: shift, index: index, reserved: pendingOrder?.pieces ?? [:])
@@ -95,7 +100,7 @@ extension Stall {
       page.apply = { [weak self] in self?.pendingOrder?.prices = $0 }
       push(page, "本单调价")
     }
-    var actions = [
+    let actions = [
       adjust,
       UIAction(title: "中途补货", image: UIImage(systemName: "shippingbox")) {
         [weak self] _ in
@@ -104,17 +109,6 @@ extension Stall {
         self?.push(p, "中途补货")
       },
     ]
-    if !shift.sales.isEmpty {
-      actions.append(
-        UIAction(
-          title: "撤销上一单", image: UIImage(systemName: "arrow.uturn.backward"),
-          attributes: .destructive
-        ) { [weak self] _ in
-          self?.alert("撤销上一单并退回耗材？") { [weak self] in
-            if self?.write({ $0.active?.sales.removeLast() }) == true { self?.refresh() }
-          }
-        })
-    }
     let more = UIBarButtonItem(
       image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: actions))
     more.accessibilityLabel = "更多"
@@ -274,15 +268,9 @@ private final class FlavorLine: UILabel {
   }
 }
 
-private final class Receipt: UIControl {
-  override var isHighlighted: Bool {
-    didSet { backgroundColor = isHighlighted ? green.withAlphaComponent(0.06) : .clear }
-  }
-
-  init(
-    sale: Sale, time: String, loads: [Load], pictures: [String: UIImage], edit: @escaping () -> Void
-  ) {
-    super.init(frame: .zero)
+private final class Receipt: UITableViewCell {
+  init(sale: Sale, time: String, loads: [Load], pictures: [String: UIImage]) {
+    super.init(style: .default, reuseIdentifier: nil)
     let clock = label(time, 13, green.withAlphaComponent(0.75))
     clock.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
     let pending = sale.pieces.isEmpty
@@ -318,12 +306,11 @@ private final class Receipt: UIControl {
     let content = row(clock, count, flavors, amount)
     content.isUserInteractionEnabled = false
     content.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(content)
+    contentView.addSubview(content)
     NSLayoutConstraint.activate([
-      heightAnchor.constraint(equalToConstant: 52),
-      content.leadingAnchor.constraint(equalTo: leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: trailingAnchor),
-      content.centerYAnchor.constraint(equalTo: centerYAnchor),
+      content.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+      content.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+      content.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
       flavors.heightAnchor.constraint(equalToConstant: 36),
     ])
     isAccessibilityElement = true
@@ -332,38 +319,100 @@ private final class Receipt: UIControl {
       ([time, count.text ?? ""] + names + [pending ? "金额待补" : money(sale.total)]).joined(
         separator: "，")
     accessibilityHint = "修改这笔流水"
-    addAction(UIAction { _ in edit() }, for: .touchUpInside)
   }
   required init?(coder: NSCoder) { fatalError() }
 }
 
-private func ledger(_ shift: Shift, edit: @escaping (Int) -> Void) -> UIView {
-  let sheet = card()
-  sheet.spacing = 0
-  sheet.layoutMargins = UIEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
-  let clock = DateFormatter()
-  clock.locale = Locale(identifier: "en_US_POSIX")
-  clock.dateFormat = "HH:mm"
-  var pictures: [String: UIImage] = [:]
-  for load in shift.loads {
-    let original = Artwork.sticker.image(load.id, name: load.name)
-    pictures[load.id] = original?.preparingThumbnail(of: CGSize(width: 84, height: 84)) ?? original
-  }
-  for index in shift.sales.indices.reversed() {
-    if index != shift.sales.count - 1 {
-      let rule = UIView()
-      rule.backgroundColor = green.withAlphaComponent(0.1)
-      rule.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
-      sheet.addArrangedSubview(rule)
+private final class Ledger: UITableView, UITableViewDataSource, UITableViewDelegate {
+  private let shift: Shift
+  private let edit: (Int) -> Void
+  private let remove: (Int) -> Void
+  private let clock = DateFormatter()
+  private var pictures: [String: UIImage] = [:]
+
+  init(_ shift: Shift, remove: @escaping (Int) -> Void, edit: @escaping (Int) -> Void) {
+    self.shift = shift
+    self.edit = edit
+    self.remove = remove
+    super.init(frame: .zero, style: .plain)
+    clock.locale = Locale(identifier: "en_US_POSIX")
+    clock.dateFormat = "HH:mm"
+    for load in shift.loads {
+      let original = Artwork.sticker.image(load.id, name: load.name)
+      pictures[load.id] =
+        original?.preparingThumbnail(of: CGSize(width: 84, height: 84)) ?? original
     }
-    let sale = shift.sales[index]
-    sheet.addArrangedSubview(
-      Receipt(
-        sale: sale, time: clock.string(from: sale.time),
-        loads: shift.loads, pictures: pictures
-      ) { edit(index) })
+    rowHeight = 52
+    estimatedRowHeight = 0
+    heightAnchor.constraint(equalToConstant: rowHeight * CGFloat(shift.sales.count)).isActive = true
+    isScrollEnabled = false
+    contentInsetAdjustmentBehavior = .never
+    layer.cornerRadius = 18
+    layer.cornerCurve = .continuous
+    separatorInset = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+    separatorColor = green.withAlphaComponent(0.1)
+    dataSource = self
+    delegate = self
   }
-  return sheet
+  required init?(coder: NSCoder) { fatalError() }
+
+  private func index(_ path: IndexPath) -> Int { shift.sales.count - 1 - path.row }
+  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    shift.sales.count
+  }
+  func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+    let sale = shift.sales[index(path)]
+    return Receipt(
+      sale: sale, time: clock.string(from: sale.time), loads: shift.loads, pictures: pictures)
+  }
+  func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+    deselectRow(at: path, animated: true)
+    edit(index(path))
+  }
+  func tableView(
+    _ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt path: IndexPath
+  )
+    -> UISwipeActionsConfiguration?
+  {
+    let target = index(path)
+    let action = UIContextualAction(style: .destructive, title: "删除") { [weak self] _, _, done in
+      // The row stays until the confirmation and disk write both succeed.
+      done(false)
+      self?.remove(target)
+    }
+    action.backgroundColor = coral
+    let config = UISwipeActionsConfiguration(actions: [action])
+    config.performsFirstActionWithFullSwipe = false
+    return config
+  }
+}
+
+extension Page {
+  fileprivate func confirmRemoval(_ shift: Shift, index: Int, onSuccess: @escaping () -> Void) {
+    view.endEditing(true)
+    let sale = shift.sales[index]
+    let time = sale.time.formatted(date: .omitted, time: .shortened)
+    let detail = sale.quantity == 0 ? "仅记客" : "\(sale.quantity) 个 · " + money(sale.total)
+    let packs = sale.packs.values.reduce(0, +)
+    let prompt = UIAlertController(
+      title: "删除第 \(index + 1) 单？",
+      message: "\(time) · \(detail)\n将退回 \(sale.quantity) 个寿司和 \(packs) 件耗材。删除后无法恢复。",
+      preferredStyle: .alert)
+    prompt.addAction(UIAlertAction(title: "取消", style: .cancel))
+    prompt.addAction(
+      UIAlertAction(title: "删除", style: .destructive) { [weak self] _ in
+        guard let self else { return }
+        guard var current = book.active, current.id == shift.id,
+          current.sales.count == shift.sales.count, current.sales[index] == sale
+        else {
+          alert("流水已变更，请返回后重试")
+          return
+        }
+        current.sales.remove(at: index)
+        if write({ $0.active = current }) { onSuccess() }
+      })
+    present(prompt, animated: true)
+  }
 }
 
 // MARK: - 修改流水
@@ -398,6 +447,15 @@ private final class ReceiptEditor: EditingPage {
   }
 
   override func drawPage() {
+    let trash = UIBarButtonItem(
+      systemItem: .trash,
+      primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        confirmRemoval(shift, index: index) { [weak self] in self?.back() }
+      })
+    trash.accessibilityLabel = "删除本单"
+    trash.tintColor = coral
+    navigationItem.rightBarButtonItem = trash
     let time = order.time.formatted(date: .omitted, time: .shortened)
     let receipt = label("第 \(index + 1) 单   ·   \(time)", 14)
     units.textAlignment = .right
