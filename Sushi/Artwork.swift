@@ -38,3 +38,28 @@ enum Artwork: String, CaseIterable {
     }
   }
 }
+
+extension Artwork {
+  struct Choice {
+    let title: String
+    let key: String
+  }
+
+  var choices: [Choice] {
+    let names: [String]
+    switch self {
+    case .tray, .sticker: names = ["肉松", "蟹柳", "海草", "鲱鱼籽", "玉子烧"]
+    case .ingredient: names = ["饭团", "大米", "寿司醋", "海苔", "肉松", "蟹柳", "海草", "鲱鱼籽", "玉子烧"]
+    case .supply: names = ["盒子", "筷子", "竹签", "袋子"]
+    }
+    return names.map { Choice(title: $0, key: asset(for: $0)) }
+  }
+  var sections: [(String, [Choice])] {
+    if self == .tray { return [("军舰俯视图", choices)] }
+    let categories: [Artwork] = [.sticker, .ingredient, .supply]
+    return ([self] + categories.filter { $0 != self }).map { art in
+      let title = art == .sticker ? "寿司" : art == .ingredient ? "食材" : "耗材"
+      return (title, art.choices)
+    }
+  }
+}

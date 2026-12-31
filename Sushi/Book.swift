@@ -29,6 +29,7 @@ struct Item: Codable {
   var parts: [String] = []
   var batches: [Batch] = []
   var perGuest = 1
+  var artwork: [String: String]?
   func matchesRecipe(_ batch: Batch) -> Bool {
     Set(batch.used.keys) == Set(parts)
   }

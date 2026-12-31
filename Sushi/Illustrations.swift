@@ -1,4 +1,3 @@
-import PhotosUI
 import UIKit
 
 func thumbnail(_ item: Item, side: CGFloat = 56) -> UIView {
@@ -17,69 +16,100 @@ extension Tray {
     for l in loads { images[l.id] = Artwork.tray.image(l.id, name: l.name) }
   }
 }
-extension Editor: PHPickerViewControllerDelegate {
+extension Editor {
   func illustrations() {
     let icon = Artwork.icon(for: kind)
     let previews = row()
     previews.distribution = .fillEqually
     for art in (kind == .sushi ? [icon, .tray] : [icon]) {
-      let preview =
-        draftImages[art].flatMap { UIImage(data: $0) } ?? art.image(itemID, name: name.entry)
-      let image = UIImageView(image: preview)
-      image.contentMode = .scaleAspectFit
-      image.heightAnchor.constraint(equalToConstant: 88).isActive = true
-      let pick = UIButton(type: .system)
       let caption = art == .tray ? "木盒俯视图" : "手帐图标"
-      pick.setTitle(caption + "  ", for: .normal)
-      pick.setImage(UIImage(systemName: "photo.badge.plus"), for: .normal)
-      pick.semanticContentAttribute = .forceRightToLeft
-      pick.accessibilityLabel = "从相册更换" + caption
-      pick.heightAnchor.constraint(equalToConstant: 44).isActive = true
-      pick.isEnabled = !importing
-      pick.addAction(
-        UIAction { [weak self] _ in
-          var config = PHPickerConfiguration()
-          config.filter = .images
-          let picker = PHPickerViewController(configuration: config)
-          picker.delegate = self
-          self?.selectedArtwork = art
-          self?.present(picker, animated: true)
-        }, for: .touchUpInside)
-      let tile = card(image, pick)
-      tile.spacing = 0
-      tile.layoutMargins = UIEdgeInsets(top: 12, left: 4, bottom: 0, right: 4)
+      let tile = galleryTile(
+        caption, image: art.image(itemID, name: name.entry, selection: draftArtwork[art.rawValue]),
+        selected: false, side: 76
+      ) { [weak self] in
+        guard let self else { return }
+        view.endEditing(true)
+        let picker = ArtworkGallery()
+        picker.art = art
+        picker.selection = draftArtwork[art.rawValue]
+        picker.automatic = art.image(itemID, name: name.entry, selection: nil)
+        picker.choose = { [weak self] key in
+          self?.draftArtwork[art.rawValue] = key
+          self?.refresh()
+        }
+        picker.title = "选择" + caption
+        let nav = UINavigationController(rootViewController: picker)
+        nav.sheetPresentationController?.prefersGrabberVisible = true
+        nav.sheetPresentationController?.detents = [.medium(), .large()]
+        self.present(nav, animated: true)
+      }
+      tile.accessibilityLabel = "从内置图库选择" + caption
       previews.addArrangedSubview(tile)
     }
-    add(label(importing ? "正在处理图片…" : "手帐配图", 18), previews)
+    add(label("手帐配图", 18), previews)
   }
+}
 
-  func saveArtwork() -> Bool {
-    do {
-      for (art, data) in draftImages {
-        try data.write(to: art.file(itemID), options: .atomic)
-      }
-      return true
-    } catch {
-      alert("图片保存失败，请检查可用空间。")
-      return false
-    }
+private func galleryTile(
+  _ title: String, image: UIImage?, selected: Bool, side: CGFloat = 56, action: @escaping () -> Void
+) -> UIButton {
+  var config = UIButton.Configuration.filled()
+  config.baseBackgroundColor = selected ? green.withAlphaComponent(0.1) : .white
+  config.baseForegroundColor = green
+  config.title = title
+  config.image = image?.preparingThumbnail(of: CGSize(width: side, height: side))?
+    .withRenderingMode(.alwaysOriginal)
+  config.imagePlacement = .top
+  config.imagePadding = 6
+  config.cornerStyle = .large
+  config.contentInsets = .init(top: 10, leading: 2, bottom: 10, trailing: 2)
+  config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { input in
+    var output = input
+    output.font = .systemFont(ofSize: 14, weight: .medium)
+    return output
   }
-  func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-    picker.dismiss(animated: true)
-    defer { selectedArtwork = nil }
-    guard let art = selectedArtwork, let source = results.first?.itemProvider
-    else { return }
-    importing = true
-    refresh()
-    source.loadDataRepresentation(forTypeIdentifier: "public.image") { [weak self] data, _ in
-      let png = data.flatMap { try? art.cutout($0) }
-      DispatchQueue.main.async {
-        guard let self else { return }
-        self.importing = false
-        if let png { self.draftImages[art] = png }
-        self.refresh()
-        if png == nil { self.alert("导入失败，请换一张主体清晰的图片") }
+  if selected {
+    config.background.strokeColor = green
+    config.background.strokeWidth = 1.5
+  }
+  let b = UIButton(configuration: config)
+  b.addAction(UIAction { _ in action() }, for: .touchUpInside)
+  b.heightAnchor.constraint(equalToConstant: side + 50).isActive = true
+  if selected { b.accessibilityTraits.insert(.selected) }
+  return b
+}
+
+private final class ArtworkGallery: Page {
+  var art: Artwork = .sticker
+  var selection: String?
+  var automatic: UIImage?
+  var choose: ((String?) -> Void)?
+  override func drawPage() {
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      systemItem: .cancel,
+      primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    for (title, entries) in art.sections {
+      add(label(title, 18))
+      for start in stride(from: 0, to: entries.count, by: 3) {
+        let line = row()
+        line.distribution = .fillEqually
+        for choice in entries[start..<min(entries.count, start + 3)] {
+          line.addArrangedSubview(tile(choice.title, UIImage(named: choice.key), choice.key))
+        }
+        while line.arrangedSubviews.count < 3 { line.addArrangedSubview(UIView()) }
+        add(line)
       }
+    }
+    let defaults = row(
+      tile("原图", automatic, nil),
+      tile("默认图", UIImage(named: Artwork.placeholder), Artwork.placeholder))
+    defaults.distribution = .fillEqually
+    add(label("其他", 18), defaults)
+  }
+  private func tile(_ title: String, _ image: UIImage?, _ key: String?) -> UIButton {
+    galleryTile(title, image: image, selected: selection == key) { [weak self] in
+      self?.choose?(key)
+      self?.dismiss(animated: true)
     }
   }
 }

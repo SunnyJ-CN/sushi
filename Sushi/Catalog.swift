@@ -130,11 +130,9 @@ private final class CatalogCell: UIControl {
 }
 
 class Editor: Page {
-  var selectedArtwork: Artwork?
-  var draftImages = [Artwork: Data]()
+  var draftArtwork = [String: String]()
   let newID = UUID().uuidString
   var itemID: String { original?.id ?? newID }
-  var importing = false
   var onCreated: ((Item) -> Void)?
   var kind = Kind.food
   var original: Item?
@@ -146,6 +144,7 @@ class Editor: Page {
     super.viewDidLoad()
     unit = kind == .food ? "克" : "个"
     if let i = original {
+      draftArtwork = i.artwork ?? [:]
       name.text = i.name
       unit = i.unit
       size.text = String(i.size)
@@ -159,7 +158,6 @@ class Editor: Page {
   override func drawPage() {
     navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .save, primaryAction: UIAction { [weak self] _ in self?.save() })
-    navigationItem.rightBarButtonItem?.isEnabled = !importing
     if kind == .sushi {
       add(card(row(label("名称", 16), name), row(label("定价", 16), price, label("元 / 个", 14))))
       recipeEditor()
@@ -205,7 +203,7 @@ class Editor: Page {
       key == i.id || book.item(key)?.parts.contains(where: reachesSelf) == true
     }
     guard !parts.contains(where: reachesSelf) else { return alert("食材不能循环引用") }
-    guard saveArtwork() else { return }
+    i.artwork = draftArtwork.isEmpty ? nil : draftArtwork
     if write({ b in
       if let index = b.items.firstIndex(where: { $0.id == i.id }) {
         b.items[index] = i

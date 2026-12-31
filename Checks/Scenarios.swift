@@ -141,3 +141,18 @@ deleted.deleteItem(sushi[0])
 deleted.deleteItem(packs[0])
 assert(deleted.items.count == b.items.count-3 && deleted.shifts[0].profit == 13800)
 print("通过：调试档案删除、关联配方与历史营业快照")
+
+for art in Artwork.allCases {
+  let keys = art.sections.flatMap { $0.1.map(\.key) }
+  assert(keys.count == (art == .tray ? 5 : 18))
+  assert(Set(keys).count == keys.count)
+  for key in keys {
+    assert(key.hasPrefix("tray-") == (art == .tray))
+    assert(FileManager.default.fileExists(atPath:"Sushi/Assets.xcassets/"+key+".imageset/"+key+".png"))
+  }
+}
+var decorated = sushi[0]
+decorated.artwork = ["sticker":"sticker-crab","tray":"tray-egg"]
+let persisted = try JSONDecoder().decode(Item.self, from: JSONEncoder().encode(decorated))
+assert(persisted.artwork == decorated.artwork)
+print("通过：内置图库资源、俯视图筛选和配图选择持久化")
