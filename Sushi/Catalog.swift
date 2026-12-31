@@ -226,7 +226,6 @@ class Editor: Page {
   }
 }
 class Detail: Page {
-  static var pending = Set<URL>()
   var key = ""
   override func drawPage() {
     guard let i = book.item(key) else { return }

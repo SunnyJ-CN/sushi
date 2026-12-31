@@ -9,7 +9,7 @@ class Backups: Page {
     try JSONEncoder().encode(book).write(to: file, options: .atomic)
   }
   override func drawPage() {
-    add(label("保存档案、制作记录、营业数据与当前场次。图片和密钥保留原状。备份仅保存在此设备内，删除 App 会一同删除。"))
+    add(label("保存档案、制作记录、营业数据与当前场次。图片保留原状。备份仅保存在此设备内，删除 App 会一同删除。"))
     if !Journal.shared.unreadable {
       add(
         button("保存当前账本", true) { [unowned self] in

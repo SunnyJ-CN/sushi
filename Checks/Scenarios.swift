@@ -89,19 +89,6 @@ assert(shift.problem != nil)
 shift.sheet[a]?.waste = 30
 assert(shift.problem != nil)
 print("通过：加权成本、混合销售、耗材、报废与折价冲突、持久化和时段统计")
-let req = try Bailian.request(
-  prompt: Artwork.tray.prompt("肉松", materials: ["饭团", "海苔"]), key: "dummy")
-let payload = try JSONSerialization.jsonObject(with: req.httpBody!) as! [String: Any]
-assert(payload["model"] as? String == "z-image-turbo")
-assert((payload["parameters"] as? [String: Any])?["prompt_extend"] as? Bool == false)
-let url = try Bailian.imageURL(
-  Data(
-    #"{"output":{"choices":[{"message":{"content":[{"text":"x"},{"image":"https://example.com/a.png"}]}}]}}"#
-      .utf8), status: 200)
-assert(url.path == "/a.png")
-assert((try? Bailian.imageURL(Data("{}".utf8), status: 401)) == nil)
-print("通过：百炼请求及模拟响应，未访问付费服务")
-
 assert(money(0) == "¥0" && money(500) == "¥5" && money(550) == "¥5.5")
 assert(money(505) == "¥5.05" && money(-150) == "¥-1.5" && money(1234567) == "¥12345.67")
 assert(yuan(3.50, precision: 4) == "0.035" && yuan(1.25, precision: 4) == "0.0125")

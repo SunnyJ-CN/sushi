@@ -42,49 +42,11 @@ extension Tray {
 }
 extension Detail: PHPickerViewControllerDelegate {
   func illustrations(_ item: Item) {
-    add(
-      button(Token.read().isEmpty ? "设置百炼 API Key" : "管理百炼密钥") { [unowned self] in
-        let a = UIAlertController(
-          title: "阿里云百炼 · 华北 2（北京）", message: "密钥仅存本机钥匙串。留空保存将移除密钥。", preferredStyle: .alert)
-        a.addTextField {
-          $0.isSecureTextEntry = true
-          $0.placeholder = "粘贴 API Key"
-          $0.autocorrectionType = .no
-          $0.autocapitalizationType = .none
-        }
-        a.addAction(UIAlertAction(title: "取消", style: .cancel))
-        a.addAction(
-          UIAlertAction(title: "保存", style: .default) { [weak self, weak a] _ in
-            guard let text = a?.textFields?.first?.entry else { return }
-            if Token.save(text) { self?.refresh() } else { self?.alert("钥匙串保存失败") }
-          })
-        present(a, animated: true)
-      })
     for art in (item.kind == .food ? [Artwork.ingredient] : [.sticker, .tray]) {
       let image = UIImageView(image: art.image(key, name: item.name))
       image.contentMode = .scaleAspectFit
       image.heightAnchor.constraint(equalToConstant: image.image == nil ? 0 : 116).isActive = true
       let title = art == .tray ? "军舰俯视图" : "手帐图标"
-      let busy = Self.pending.contains(art.file(key))
-      let generate = button(busy ? "生成中…" : "生成 ¥0.1") { [unowned self] in
-        let token = Token.read()
-        guard !token.isEmpty else { return alert("请先设置百炼北京地域密钥") }
-        alert("向百炼发送名称和配料生成" + title + "，约 0.1 元。成功后替换原图。") { [weak self] in
-          guard let self, Self.pending.insert(art.file(item.id)).inserted else { return }
-          let names = item.parts.compactMap { self.book.item($0)?.name }
-          self.refresh()
-          Task { [weak self] in
-            defer {
-              Detail.pending.remove(art.file(item.id))
-              self?.refresh()
-            }
-            do { try await art.generate(item, names: names, key: token) } catch {
-              self?.alert(error.localizedDescription)
-            }
-          }
-        }
-      }
-      generate.isEnabled = !busy
       let pick = button("相册导入") { [unowned self] in
         var config = PHPickerConfiguration()
         config.filter = .images
@@ -93,8 +55,7 @@ extension Detail: PHPickerViewControllerDelegate {
         p.title = art.rawValue
         present(p, animated: true)
       }
-      pick.isEnabled = !busy
-      add(card(label(title, 17), image, row(generate, pick)))
+      add(card(label(title, 17), image, pick))
     }
   }
   func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
