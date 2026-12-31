@@ -39,6 +39,7 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
   init(_ loads: [Load], selectable: Bool = false) {
     super.init(frame: .zero)
     self.loads = loads
+    loadImages()
     backgroundColor = UIColor(red: 0.94, green: 0.78, blue: 0.55, alpha: 1)
     layer.cornerRadius = 9
     clipsToBounds = true

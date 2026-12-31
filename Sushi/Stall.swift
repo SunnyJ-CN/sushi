@@ -124,6 +124,7 @@ class Stall: Page {
   let preview = Tray([])
   func updatePreview() {
     preview.loads = draft.loads
+    preview.loadImages()
     preview.invalidateIntrinsicContentSize()
     preview.setNeedsDisplay()
     summary.text = "今日木盒    \(preview.total) 个"

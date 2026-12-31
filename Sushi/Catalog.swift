@@ -83,7 +83,7 @@ class Catalog: Page {
       results.addArrangedSubview(
         card(
           row(
-            label(kind == .sushi ? "🍣" : kind == .food ? "🌿" : "🥢", 28), label(i.name, 19), detail),
+            thumbnail(i), label(i.name, 19), detail),
           label(info)))
     }
   }
@@ -172,6 +172,7 @@ class Editor: Page {
   }
 }
 class Detail: Page {
+  static var pending = Set<URL>()
   var key = ""
   override func drawPage() {
     guard let i = book.item(key) else { return }
@@ -186,6 +187,7 @@ class Detail: Page {
           p.kind = i.kind
           push(p, "编辑")
         }))
+    if i.kind != .pack { illustrations(i) }
     if !i.parts.isEmpty {
       batches(i)
       add(label("累计制作 \(i.production) \(i.unit)", 19))
