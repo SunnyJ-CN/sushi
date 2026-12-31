@@ -25,7 +25,27 @@ let b = Book.sample()
 let sushi = b.items.filter { $0.kind == .sushi }
 let a = sushi[0].id
 let c = sushi[1].id
-assert(b.cost(a) == 200 && b.cost(c) == 250)
+assert(b.cost(a) == 200 && b.cost(c) == 150)
+assert(sushi.map(\.name) == ["肉松寿司", "蟹柳寿司", "海草寿司", "鲱鱼籽寿司", "玉子烧寿司"])
+assert(!b.missingExamples)
+var oldBook = Book.starter()
+let existing = Item(kind: .food, name: "肉松", unit: "克", size: 100, price: 1100)
+oldBook.items.append(existing)
+try oldBook.addExamples()
+try oldBook.addExamples()
+assert(oldBook.items.count == b.items.count)
+assert(oldBook.items.first { $0.name == "肉松寿司" }!.parts.contains(existing.id))
+assert(oldBook.item(existing.id)?.price == 1100)
+for item in b.items where item.kind != .pack {
+  assert(b.cost(item.id) != nil)
+  for art in (item.kind == .food ? [Artwork.ingredient] : [.sticker, .tray]) {
+    let name = art.bundledName(for: item.name)!
+    assert(
+      FileManager.default.fileExists(
+        atPath: "Sushi/Assets.xcassets/" + name + ".imageset/" + name + ".png"))
+  }
+}
+print("通过：五种口味、全部离线素材、重复导入与原料引用")
 var weighted = sushi[0]
 weighted.batches.append(Batch(yield: 20, used: [weighted.parts.last!: 140]))
 assert(weighted.average(weighted.parts.last!) == 8)
@@ -34,7 +54,7 @@ assert(Set(Book.starter().items.map(\.name)) == Set(["盒子", "竹签", "筷子
 var shift = Shift(
   loads: [
     Load(id: a, name: "肉松", count: 40, price: 500, cost: b.cost(a)),
-    Load(id: c, name: "三文鱼", count: 20, price: 600, cost: b.cost(c)),
+    Load(id: c, name: "蟹柳", count: 20, price: 600, cost: 250),
   ], supplies: packs)
 for j in 0..<20 {
   var s = Sale()

@@ -134,12 +134,13 @@ struct Book: Codable {
         kind: .food, name: "饭团", price: 0, parts: [rice, vinegar],
         batches: [Batch(yield: 20, used: [rice: 500, vinegar: 50])]))
     let sea = put(Item(kind: .food, name: "海苔", unit: "张", size: 10, price: 600))
-    for (i, n) in ["肉松", "三文鱼", "玉米", "蟹柳"].enumerated() {
-      let main = put(
-        Item(kind: .food, name: n, unit: "克", size: 100, price: [1400, 1900, 400, 900][i]))
+    for (n, price, retail) in [
+      ("肉松", 1400, 500), ("蟹柳", 900, 450), ("海草", 600, 400), ("鲱鱼籽", 2400, 650), ("玉子烧", 800, 450),
+    ] {
+      let main = put(Item(kind: .food, name: n, unit: "克", size: 100, price: price))
       b.items.append(
         Item(
-          kind: .sushi, name: n + "军舰", price: [500, 600, 350, 450][i], parts: [ball, sea, main],
+          kind: .sushi, name: n + "寿司", price: retail, parts: [ball, sea, main],
           batches: [Batch(yield: 10, used: [ball: 10, sea: 5, main: 100])]))
     }
     b.items += [
@@ -149,6 +150,45 @@ struct Book: Codable {
     ]
     return b
   }
+  var missingExamples: Bool {
+    let current = Set(
+      items.filter { $0.kind == .sushi }.compactMap { Artwork.sticker.bundledName(for: $0.name) })
+    return current.count < Artwork.fillings.count
+  }
+  // Existing prices and recipes win. Remap the sample references to the actual local IDs.
+  mutating func addExamples() throws {
+    var ids = [String: String]()
+    var merged = items
+    for var entry in Book.sample().items where entry.kind != .pack {
+      if let existing = merged.first(where: { i in
+        guard i.kind == entry.kind else { return false }
+        if i.kind == .sushi {
+          return Artwork.sticker.bundledName(for: i.name)
+            == Artwork.sticker.bundledName(for: entry.name)
+        }
+        return i.name == entry.name
+      }) {
+        guard existing.unit == entry.unit || (entry.name == "饭团" && existing.unit == "份") else {
+          throw ExampleConflict(name: entry.name, unit: entry.unit)
+        }
+        ids[entry.id] = existing.id
+        continue
+      }
+      entry.parts = entry.parts.map { ids[$0] ?? $0 }
+      for k in entry.batches.indices {
+        let usage = entry.batches[k].used
+        entry.batches[k].used = Dictionary(
+          uniqueKeysWithValues: usage.map { (ids[$0.key] ?? $0.key, $0.value) })
+      }
+      merged.append(entry)
+    }
+    items = merged
+  }
+  struct ExampleConflict: LocalizedError {
+    let name: String, unit: String
+    var errorDescription: String? { "已有" + name + "的单位与示例（" + unit + "）不一致，未改动账本。" }
+  }
+
 }
 final class Journal {
   static let shared = Journal()
@@ -162,13 +202,14 @@ final class Journal {
         unreadable = true
       }
     } else {
-      book = Book.starter()
+      book = Book.sample()
     }
   }
-  func restore(_ data:Data)throws{
-    let previous=try JSONDecoder().decode(Book.self,from:data)
-    try data.write(to:url,options:.atomic)
-    book=previous;unreadable=false
+  func restore(_ data: Data) throws {
+    let previous = try JSONDecoder().decode(Book.self, from: data)
+    try data.write(to: url, options: .atomic)
+    book = previous
+    unreadable = false
   }
   func save(_ next: Book) throws {
     if unreadable { throw CocoaError(.fileReadCorruptFile) }

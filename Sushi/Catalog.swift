@@ -54,18 +54,18 @@ class Catalog: Page {
           p.kind = kind
           push(p, "添加" + kind.rawValue)
         }), query, results)
-    if !book.items.contains(where: { $0.kind != .pack }) && kind != .pack {
-      add(
-        card(
-          label("从第一份配方开始", 19), label("建议先建食材，再搭配寿司。也可导入 4 款示例军舰及其食材。"),
-          button("导入示例") { [unowned self] in
-            if write({ b in
-              let sample = Book.sample()
-              b.items += sample.items.filter { $0.kind != .pack }
-            }) {
-              refresh()
-            }
-          }))
+    if kind == .sushi {
+      add(label("内置五款军舰寿司使用示例售价与用量，正式出摊前请按实际情况调整。", 13))
+      if book.missingExamples {
+        add(
+          button("补入缺少的示例寿司和食材") { [unowned self] in
+            var next = book
+            do {
+              try next.addExamples()
+              if write({ $0 = next }) { refresh() }
+            } catch { alert(error.localizedDescription) }
+          })
+      }
     }
     filter()
   }
