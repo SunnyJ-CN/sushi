@@ -70,22 +70,24 @@ extension Stall {
           self?.pendingOrder?.packs[id] = count
         })
     }
-    if edit == nil {
-      add(label("本场流水", 19))
-      for j in shift.sales.indices.reversed() {
-        let s = shift.sales[j]
-        add(
-          button(
-            s.time.formatted(date: .omitted, time: .shortened) + "    \(s.guests) 客    "
-              + (s.pieces.isEmpty ? "待补口味" : money(s.total)) + "    修改"
-          ) { [unowned self] in
-            suspendedOrder = pendingOrder
-            pendingOrder = nil
-            editingSale = j
-            refresh()
-            scroll.contentOffset = .zero
-          })
-      }
+    guard edit == nil else { return }
+    let count = label("\(shift.sales.count) 单", 13, green.withAlphaComponent(0.75))
+    count.textAlignment = .right
+    add(row(label("本场流水", 18), count))
+    if shift.sales.isEmpty {
+      let empty = label("记下第一客后，流水会显示在这里", 13, green.withAlphaComponent(0.7))
+      empty.textAlignment = .center
+      add(card(empty))
+    } else {
+      add(
+        ledger(shift) { [weak self] index in
+          guard let self else { return }
+          suspendedOrder = pendingOrder
+          pendingOrder = nil
+          editingSale = index
+          refresh()
+          scroll.contentOffset = .zero
+        })
     }
   }
   private func resetOrder() {
