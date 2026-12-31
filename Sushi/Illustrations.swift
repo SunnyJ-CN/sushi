@@ -10,7 +10,23 @@ func thumbnail(_ item: Item) -> UIView {
     ])
     return v
   }
-  return label(item.kind == .sushi ? "🍣" : item.kind == .food ? "🌿" : "🥢", 28)
+  if item.kind == .sushi {
+    let preview = UIGraphicsImageRenderer(size: CGSize(width: 56, height: 56)).image { ctx in
+      ctx.cgContext.translateBy(x: 28, y: 28)
+      ctx.cgContext.rotate(by: 0.45)
+      let rect = CGRect(x: -14, y: -25, width: 28, height: 50)
+      if let image = Artwork.tray.image(item.id) {
+        image.draw(in: rect)
+      } else {
+        Tray.paint(item.name, rect)
+      }
+    }
+    let v = UIImageView(image: preview)
+    v.contentMode = .center
+    v.widthAnchor.constraint(equalToConstant: 56).isActive = true
+    return v
+  }
+  return label(item.kind == .food ? "🌿" : "🥢", 28)
 }
 extension Tray {
   func loadImages() {

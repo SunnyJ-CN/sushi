@@ -62,9 +62,11 @@ func button(_ title: String, _ primary: Bool = false, _ action: @escaping () -> 
   var cfg = UIButton.Configuration.filled()
   cfg.title = title
   cfg.cornerStyle = .large
+  cfg.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 9, bottom: 8, trailing: 9)
   cfg.baseBackgroundColor = primary ? coral : green.withAlphaComponent(0.09)
   cfg.baseForegroundColor = primary ? .white : green
   let b = UIButton(configuration: cfg, primaryAction: UIAction { _ in action() })
+  b.titleLabel?.adjustsFontSizeToFitWidth = true
   b.heightAnchor.constraint(greaterThanOrEqualToConstant: primary ? 54 : 44).isActive = true
   return b
 }
@@ -80,6 +82,9 @@ func card(_ views: UIView...) -> UIStackView {
   s.spacing = 10
   s.backgroundColor = .white
   s.layer.cornerRadius = 18
+  s.layer.cornerCurve = .continuous
+  s.layer.borderColor = UIColor.brown.withAlphaComponent(0.10).cgColor
+  s.layer.borderWidth = 0.8
   s.isLayoutMarginsRelativeArrangement = true
   s.layoutMargins = UIEdgeInsets(top: 15, left: 14, bottom: 15, right: 14)
   return s
@@ -104,6 +109,11 @@ class Page: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = paper
+    let dots = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18)).image { context in
+      green.withAlphaComponent(0.10).setFill()
+      context.cgContext.fillEllipse(in: CGRect(x: 8, y: 8, width: 1.6, height: 1.6))
+    }
+    scroll.backgroundColor = UIColor(patternImage: dots)
     list.axis = .vertical
     list.spacing = 14
     view.addSubview(dock)
