@@ -1,0 +1,153 @@
+import Foundation
+
+typealias Counts = [String: Int]
+func money(_ x: Int) -> String { String(format: "¥%.2f", Double(x) / 100) }
+func decimal(_ x: Double) -> String { String(format: "%.4g", x) }
+enum Kind: String, Codable {
+  case sushi = "寿司"
+  case food = "食材"
+  case pack = "耗材"
+}
+struct Batch: Codable {
+  var date = Date()
+  var yield: Int
+  var used: [String: Double]
+  var enabled = true
+}
+struct Item: Codable {
+  var id = UUID().uuidString
+  var kind: Kind
+  var name: String
+  var unit = "个"
+  var size: Double = 1
+  var price: Int
+  var parts: [String] = []
+  var batches: [Batch] = []
+  var perGuest = 1
+  var production: Int { batches.filter(\.enabled).reduce(0) { $0 + $1.yield } }
+  func average(_ key: String) -> Double {
+    batches.filter(\.enabled).reduce(0.0) { $0 + ($1.used[key] ?? 0) } / Double(max(1, production))
+  }
+}
+struct Load: Codable {
+  var id: String
+  var name: String
+  var count: Int
+  var price: Int
+  var cost: Double?
+}
+struct Sale: Codable {
+  var time = Date()
+  var guests = 1
+  var pieces: Counts = [:]
+  var prices: Counts = [:]
+  var packs: Counts = [:]
+  var loose = 0
+  var total: Int { pieces.reduce(0) { $0 + $1.value * prices[$1.key, default: 0] } }
+}
+struct Tally: Codable {
+  var waste = 0, other = 0
+  var discounts: Counts = [:]
+  var discounted: Int { discounts.values.reduce(0, +) }
+}
+struct Shift: Codable {
+  var id = UUID().uuidString
+  var start = Date()
+  var end: Date?
+  var place = ""
+  var weather = ""
+  var loads: [Load] = []
+  var supplies: [Item] = []
+  var sales: [Sale] = []
+  var sheet: [String: Tally] = [:]
+  var receipt: Int?
+  var note = ""
+  var guests: Int { sales.reduce(0) { $0 + $1.guests } }
+  func logged(_ id: String) -> Int { sales.reduce(0) { $0 + $1.pieces[id, default: 0] } }
+  func sold(_ l: Load) -> Int {
+    let t = sheet[l.id] ?? Tally()
+    return l.count - t.waste - t.other
+  }
+  func amount(_ l: Load) -> Int {
+    let t = sheet[l.id] ?? Tally()
+    return (sold(l) - t.discounted) * l.price
+      + t.discounts.reduce(0) { $0 + (Int($1.key) ?? 0) * $1.value }
+  }
+  var expected: Int { loads.reduce(0) { $0 + amount($1) } }
+  var revenue: Int { receipt ?? expected }
+  var packCost: Int {
+    Int(
+      supplies.reduce(0.0) { sum, p in
+        sum + Double(sales.reduce(0) { $0 + $1.packs[p.id, default: 0] }) * Double(p.price) / p.size
+      }.rounded())
+  }
+  var foodCost: Int? {
+    guard loads.allSatisfy({ $0.cost != nil }) else { return nil }
+    return Int(loads.reduce(0.0) { $0 + Double($1.count) * ($1.cost ?? 0) }.rounded())
+  }
+  var profit: Int? { foodCost.map { revenue - $0 - packCost } }
+}
+struct Book: Codable {
+  var items: [Item] = []
+  var shifts: [Shift] = []
+  var active: Shift?
+  func item(_ id: String) -> Item? { items.first { $0.id == id } }
+  func cost(_ id: String, seen: Set<String> = []) -> Double? {
+    guard let i = item(id), !seen.contains(id) else { return nil }
+    if i.parts.isEmpty { return i.kind == .sushi ? nil : Double(i.price) / i.size }
+    guard i.production > 0 else { return nil }
+    var total = 0.0
+    for k in i.parts {
+      guard let c = cost(k, seen: seen.union([id])) else { return nil }
+      total += i.average(k) * c
+    }
+    return total
+  }
+  static func sample() -> Book {
+    var b = Book()
+    func put(_ i: Item) -> String {
+      b.items.append(i)
+      return i.id
+    }
+    let rice = put(Item(kind: .food, name: "大米", unit: "克", size: 1000, price: 1000))
+    let vinegar = put(Item(kind: .food, name: "寿司醋", unit: "毫升", size: 500, price: 1000))
+    let ball = put(
+      Item(
+        kind: .food, name: "饭团", price: 0, parts: [rice, vinegar],
+        batches: [Batch(yield: 20, used: [rice: 500, vinegar: 50])]))
+    let sea = put(Item(kind: .food, name: "海苔", unit: "张", size: 10, price: 600))
+    for (i, n) in ["肉松", "三文鱼", "玉米", "蟹柳"].enumerated() {
+      let main = put(
+        Item(kind: .food, name: n, unit: "克", size: 100, price: [1400, 1900, 400, 900][i]))
+      b.items.append(
+        Item(
+          kind: .sushi, name: n + "军舰", price: [500, 600, 350, 450][i], parts: [ball, sea, main],
+          batches: [Batch(yield: 10, used: [ball: 10, sea: 5, main: 100])]))
+    }
+    b.items += [
+      Item(kind: .pack, name: "餐盒", price: 40), Item(kind: .pack, name: "筷子", unit: "双", price: 10),
+    ]
+    return b
+  }
+}
+final class Journal {
+  static let shared = Journal()
+  private let url = URL.documentsDirectory.appending(path: "journal.json")
+  private(set) var book: Book
+  private(set) var unreadable = false
+  init() {
+    if FileManager.default.fileExists(atPath: url.path) {
+      do { book = try JSONDecoder().decode(Book.self, from: Data(contentsOf: url)) } catch {
+        book = Book()
+        unreadable = true
+      }
+    } else {
+      book = Book()
+    }
+  }
+  func save(_ next: Book) throws {
+    if unreadable { throw CocoaError(.fileReadCorruptFile) }
+    try JSONEncoder().encode(next).write(to: url, options: .atomic)
+    book = next
+  }
+}
