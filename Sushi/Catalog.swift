@@ -147,7 +147,7 @@ class Editor: Page {
       draftArtwork = i.artwork ?? [:]
       name.text = i.name
       unit = i.unit
-      size.text = String(i.size)
+      size.text = editableQuantity(i.size)
       price.text = yuan(Double(i.price))
       per = i.perGuest
       parts = i.parts

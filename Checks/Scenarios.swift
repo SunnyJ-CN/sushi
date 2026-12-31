@@ -175,3 +175,8 @@ assert(timeline.production == 26 && timeline.average(timeline.parts.last!) == (1
 timeline.batches.removeAll()
 assert(b.portionCost(timeline.parts[0], in: timeline) == nil)
 print("通过：制作记录倒序、同时间排序、编辑删除与用量重算")
+
+assert(editableQuantity(0.0) == "0" && editableQuantity(100.0) == "100")
+assert(editableQuantity(0.50) == "0.5" && editableQuantity(12.05) == "12.05")
+assert(Double(editableQuantity(123.456789)) == 123.456789)
+print("通过：编辑用量时省略整数尾缀并保留小数精度")

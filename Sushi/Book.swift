@@ -8,6 +8,10 @@ func yuan(_ cents: Double, precision: Int = 2) -> String {
 }
 func money(_ x: Int) -> String { "¥" + yuan(Double(x)) }
 func decimal(_ x: Double) -> String { String(format: "%.4g", x) }
+func editableQuantity(_ value: Double) -> String {
+  if let whole = Int(exactly: value) { return String(whole) }
+  return String(value)
+}
 enum Kind: String, Codable {
   case sushi = "寿司"
   case food = "食材"

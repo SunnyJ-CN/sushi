@@ -26,7 +26,7 @@ class Production: Page {
       let isBall =
         item.kind == .sushi && ["饭团", "米饭"].contains(part.name) && ["份", "个"].contains(part.unit)
       let f = field(
-        isBall ? "留空默认每个一份" : "未使用填 0", old?.used[id].map { String($0) } ?? "", numeric: true)
+        isBall ? "留空默认每个一份" : "未使用填 0", old?.used[id].map(editableQuantity) ?? "", numeric: true)
       inputs[id] = f
       add(card(label(part.name + "（" + part.unit + "）"), f))
     }
