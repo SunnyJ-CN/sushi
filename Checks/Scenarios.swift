@@ -127,3 +127,15 @@ assert(b.portionCost(crab, in: revised) == 45)
 revised.parts.removeAll { $0 == crab }
 assert(revised.production == originalBatch.yield && revised.batches.count == 2)
 print("通过：配方分项成本、增减原料与历史样本隔离")
+
+var edits = b
+let index = edits.items.firstIndex { $0.id == revised.id }!
+edits.items[index].parts.append(crab)
+assert(edits.cost(revised.id) == nil)
+edits.items[index].batches.append(Batch(yield: 10, used: revisedUsage))
+let reopened = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(edits))
+assert(reopened.cost(revised.id) == 245)
+assert(reopened.items[index].batches.first?.used == originalBatch.used)
+edits.items[index].batches[1].enabled = false
+assert(edits.cost(revised.id) == nil)
+print("通过：修改配方后的存取、旧记录保留与缺样本成本")
