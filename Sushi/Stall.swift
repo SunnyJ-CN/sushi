@@ -59,6 +59,7 @@ class Stall: Page, UIScrollViewDelegate {
     }
     navigationItem.rightBarButtonItems = nil
     pendingOrder = nil
+    suppliesExpanded = true
     title = "开始出摊"
     #if DEBUG
       if !initialized {
@@ -177,5 +178,6 @@ class Stall: Page, UIScrollViewDelegate {
       id: item.id, name: item.name, count: n, price: previous?.price ?? item.price,
       cost: book.cost(item.id))
   }
+  var suppliesExpanded = true
   var pendingOrder: Sale?
 }

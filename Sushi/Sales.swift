@@ -61,12 +61,41 @@ extension Stall {
       if let current = self?.pendingOrder { update(current) }
     }
     update(sale)
-    dock.addArrangedSubview(submit)
-    if !shift.supplies.isEmpty {
-      dock.addArrangedSubview(
-        supplyStrip(shift.supplies, packs: sale.packs) { [weak self] id, count in
-          self?.pendingOrder?.packs[id] = count
-        })
+    if shift.supplies.isEmpty {
+      dock.addArrangedSubview(submit)
+    } else {
+      let strip = supplyStrip(shift.supplies, packs: sale.packs) { [weak self] id, count in
+        self?.pendingOrder?.packs[id] = count
+      }
+      let toggle = UIButton(type: .system)
+      toggle.widthAnchor.constraint(equalToConstant: 74).isActive = true
+      func showSupplies(_ expanded: Bool, on toggle: UIButton) {
+        strip.isHidden = !expanded
+        var style = UIButton.Configuration.tinted()
+        style.title = "耗材"
+        style.baseForegroundColor = green
+        style.baseBackgroundColor = green
+        style.cornerStyle = .large
+        style.imagePlacement = .trailing
+        style.imagePadding = 5
+        style.contentInsets = .zero
+        style.image = UIImage(
+          systemName: expanded ? "chevron.up" : "chevron.down",
+          withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+        toggle.configuration = style
+        toggle.accessibilityLabel = expanded ? "收起耗材" : "展开耗材"
+      }
+      showSupplies(suppliesExpanded, on: toggle)
+      toggle.addAction(
+        UIAction { [weak self, weak toggle] _ in
+          guard let self, let toggle else { return }
+          suppliesExpanded.toggle()
+          showSupplies(suppliesExpanded, on: toggle)
+        }, for: .touchUpInside)
+      let actions = row(submit, toggle)
+      actions.alignment = .fill
+      dock.addArrangedSubview(actions)
+      dock.addArrangedSubview(strip)
     }
     let count = label("\(shift.sales.count) 单", 13, green.withAlphaComponent(0.75))
     count.textAlignment = .right
@@ -163,7 +192,7 @@ private final class OrderPrices: Page {
 
 // MARK: - 本单耗材
 
-// Keep the chevrons small, but give each half of the counter a full-height tap target.
+// Align the symbols with the number while preserving separate, full-height tap targets.
 private func counter(_ item: Item, value: Int, change: @escaping (Int) -> Void) -> UIView {
   let name = label(item.name, 10)
   let number = label(String(value), 13)
@@ -177,16 +206,21 @@ private func counter(_ item: Item, value: Int, change: @escaping (Int) -> Void) 
   }
   let center = UIStackView(arrangedSubviews: [name, number])
   center.axis = .vertical
+  center.alignment = .center
   center.isUserInteractionEnabled = false
   center.translatesAutoresizingMaskIntoConstraints = false
   var current = value
-  func arrow(_ delta: Int) -> UIButton {
-    let b = UIButton(type: .system)
-    let icon = UIImage(
-      systemName: delta < 0 ? "chevron.left" : "chevron.right",
-      withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
-    b.setImage(icon, for: .normal)
-    b.contentHorizontalAlignment = delta < 0 ? .leading : .trailing
+  func adjust(_ delta: Int) -> UIButton {
+    var style = UIButton.Configuration.plain()
+    style.baseForegroundColor = green
+    style.image = UIImage(
+      systemName: delta < 0 ? "minus" : "plus",
+      withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
+    style.contentInsets = .init(
+      top: name.font.lineHeight, leading: delta > 0 ? 11 : 0,
+      bottom: 0, trailing: delta < 0 ? 11 : 0)
+    let b = UIButton(configuration: style)
+    b.contentHorizontalAlignment = delta < 0 ? .trailing : .leading
     b.accessibilityLabel = (delta < 0 ? "减少" : "增加") + item.name
     b.addAction(
       UIAction { _ in
@@ -196,12 +230,13 @@ private func counter(_ item: Item, value: Int, change: @escaping (Int) -> Void) 
       }, for: .touchUpInside)
     return b
   }
-  let controls = row(arrow(-1), arrow(1))
+  let controls = row(adjust(-1), adjust(1))
   controls.alignment = .fill
-  controls.spacing = 0
+  controls.spacing = 6
   controls.distribution = .fillEqually
   controls.addSubview(center)
   NSLayoutConstraint.activate([
+    number.widthAnchor.constraint(lessThanOrEqualToConstant: 26),
     center.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
     center.leadingAnchor.constraint(equalTo: controls.leadingAnchor, constant: 11),
     center.trailingAnchor.constraint(equalTo: controls.trailingAnchor, constant: -11),
@@ -227,8 +262,10 @@ private func supplyStrip(_ supplies: [Item], packs: Counts, change: @escaping (S
   let guide = scroll.contentLayoutGuide
   let fit = items.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
   fit.priority = .defaultHigh
+  let height = scroll.heightAnchor.constraint(equalToConstant: 44)
+  height.priority = UILayoutPriority(999)
   NSLayoutConstraint.activate([
-    scroll.heightAnchor.constraint(equalToConstant: 44),
+    height,
     items.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
     items.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
     items.topAnchor.constraint(equalTo: guide.topAnchor),
