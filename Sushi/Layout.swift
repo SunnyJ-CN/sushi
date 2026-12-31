@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 struct Layout {
@@ -20,5 +21,27 @@ struct Layout {
     let r = Int(floor((p.y - 6 + unit * 0.06) / vertical))
     guard (0..<10).contains(col), r >= 0 else { return nil }
     return r * 10 + col
+  }
+}
+
+struct Stroke {
+  var visited = Set<Int>()
+  var adding = true
+  mutating func apply(
+    from a: CGPoint, to end: CGPoint, layout: Layout, total: Int, selected: inout Set<Int>
+  ) {
+    func visit(_ p: CGPoint) {
+      guard let i = layout.index(p), i < total, visited.insert(i).inserted else { return }
+      if visited.count == 1 { adding = !selected.contains(i) }
+      if adding { selected.insert(i) } else { selected.remove(i) }
+    }
+    let dx = end.x - a.x
+    let dy = end.y - a.y
+    let steps = max(1, Int(ceil(hypot(dx, dy) / max(1, layout.unit / 4))))
+    for j in 0...steps {
+      let t = CGFloat(j) / CGFloat(steps)
+      visit(CGPoint(x: a.x + dx * t, y: a.y + dy * t))
+    }
+
   }
 }

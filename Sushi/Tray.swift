@@ -11,8 +11,7 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     CGSize(width: UIView.noIntrinsicMetric, height: layout.height(total))
   }
   private var last: CGPoint?
-  private var visited = Set<Int>()
-  private var adding = true
+  private var stroke = Stroke()
   private var width: CGFloat = 0
   init(_ loads: [Load], selectable: Bool = false) {
     super.init(frame: .zero)
@@ -62,31 +61,25 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     }
     return nil
   }
-  func visit(_ p: CGPoint) {
-    guard let i = layout.index(p), i < total, visited.insert(i).inserted else { return }
-    if visited.count == 1 { adding = !selected.contains(i) }
-    if adding { selected.insert(i) } else { selected.remove(i) }
-  }
   @objc func tap(_ g: UITapGestureRecognizer) {
-    visited.removeAll()
-    visit(g.location(in: self))
+    stroke = Stroke()
+    let p = g.location(in: self)
+    let m = layout
+    let count = total
+    stroke.apply(from: p, to: p, layout: m, total: count, selected: &selected)
     notify()
   }
   @objc func drag(_ g: UIPanGestureRecognizer) {
     let end = g.location(in: self)
     if g.state == .began {
-      visited.removeAll()
+      stroke = Stroke()
       let d = g.translation(in: self)
       last = CGPoint(x: end.x - d.x, y: end.y - d.y)
     }
     let a = last ?? end
-    let dx = end.x - a.x
-    let dy = end.y - a.y
-    let steps = max(1, Int(ceil(hypot(dx, dy) / max(1, layout.unit / 4))))
-    for j in 0...steps {
-      let t = CGFloat(j) / CGFloat(steps)
-      visit(CGPoint(x: a.x + dx * t, y: a.y + dy * t))
-    }
+    let m = layout
+    let count = total
+    stroke.apply(from: a, to: end, layout: m, total: count, selected: &selected)
     last = end
     notify()
   }
