@@ -65,7 +65,41 @@ struct Sale: Codable {
   var packs: Counts = [:]
   fileprivate(set) var loose = 0
   var quantity: Int { pieces.values.reduce(0, +) }
-  var total: Int { pieces.reduce(0) { $0 + $1.value * prices[$1.key, default: 0] } }
+  var manualTotal: Int?
+  var total: Int { manualTotal ?? subtotal }
+  var subtotal: Int { pieces.reduce(0) { $0 + $1.value * prices[$1.key, default: 0] } }
+
+  // Round cumulative shares so the last flavor absorbs any fractional cent.
+  func adjustment(for id: String, in loads: [Load]) -> Int {
+    guard let manualTotal, pieces[id] != nil else { return 0 }
+    let base = subtotal
+    let denominator = base == 0 ? quantity : base
+    guard denominator > 0 else { return 0 }
+    func share(_ weight: Int) -> Int {
+      Int((Double(manualTotal) * Double(weight) / Double(denominator)).rounded())
+    }
+    var previous = 0
+    for load in loads {
+      guard let count = pieces[load.id] else { continue }
+      let amount = count * prices[load.id, default: 0]
+      let next = previous + (base == 0 ? count : amount)
+      if load.id == id { return share(next) - share(previous) - amount }
+      previous = next
+    }
+    return 0
+  }
+
+  static func parseTotal(_ text: String) -> Int? {
+    let parts = text.replacingOccurrences(of: ",", with: ".").split(
+      separator: ".", omittingEmptySubsequences: false)
+    guard parts.count <= 2, let whole = parts.first, !whole.isEmpty,
+      parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+      let yuan = Int(whole), yuan <= 99_999_999
+    else { return nil }
+    let fraction = parts.count == 2 ? String(parts[1]) : ""
+    guard fraction.count <= 2 else { return nil }
+    return yuan * 100 + (Int((fraction + "00").prefix(2)) ?? 0)
+  }
 }
 struct Tally: Codable {
   var waste = 0, other = 0
@@ -128,6 +162,7 @@ struct Shift: Codable {
   }
   mutating func record(_ order: Sale, editing index: Int?) {
     var sale = order
+    if sale.pieces.isEmpty { sale.manualTotal = nil }
     if let index {
       // Preserve the original time and guest count of legacy group orders.
       sale.time = sales[index].time
@@ -148,6 +183,7 @@ struct Shift: Codable {
   func amount(_ l: Load) -> Int {
     let t = sheet[l.id] ?? Tally()
     return (sold(l) - t.discounted) * l.price
+      + sales.reduce(0) { $0 + $1.adjustment(for: l.id, in: loads) }
       + t.discounts.reduce(0) { $0 + (Int($1.key) ?? 0) * $1.value }
   }
   var expected: Int { loads.reduce(0) { $0 + amount($1) } }

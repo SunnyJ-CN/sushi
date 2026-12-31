@@ -69,6 +69,38 @@ do {
   assert(next.prices[a] == 500 && next.packs[packs[0].id] == packs[0].perGuest)
 }
 print("通过：一单一客、仅记客后补录、编辑库存与时间、本单耗材和折价独立")
+do {
+  var session = shift
+  session.loads[0].count = 2
+  session.loads[1].count = 1
+  var order = session.order(editing: nil)
+  order.pieces = [a: 2, c: 1]
+  order.prices[a] = 450
+  order.manualTotal = 1234
+  session.record(order, editing: nil)
+  session.prepare()
+  assert(order.subtotal == 1500 && session.revenue == 1234 && session.problem == nil)
+  assert(session.amount(session.loads[0]) == 740 && session.amount(session.loads[1]) == 494)
+  let saved = try JSONDecoder().decode(Shift.self, from: JSONEncoder().encode(session))
+  let report = Report([saved])
+  assert(report.revenue == 1234 && report.products.values.reduce(0) { $0 + $1.amount } == 1234)
+  assert(report.profit == 1234 - 650 - saved.packCost)
+  for price in [0, 1, 1501] {
+    order.manualTotal = price
+    session.record(order, editing: 0)
+    assert(session.revenue == price)
+  }
+  order.manualTotal = nil
+  session.record(order, editing: 0)
+  assert(session.revenue == 1500)
+  order.prices = [a: 0, c: 0]
+  order.manualTotal = 100
+  assert(order.adjustment(for: a, in: session.loads) == 67)
+  assert(order.adjustment(for: c, in: session.loads) == 33)
+  assert(Sale.parseTotal("12.01") == 1201 && Sale.parseTotal("5,5") == 550)
+  assert(Sale.parseTotal("-1") == nil && Sale.parseTotal("1.009") == nil)
+}
+print("通过：整单调价、分摊尾差、收摊与看板金额、零元与恢复自动计价")
 for j in 0..<20 {
   var s = Sale()
   for p in packs { s.packs[p.id] = p.perGuest }

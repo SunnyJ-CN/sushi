@@ -33,6 +33,10 @@ class Closing: Page {
     #endif
     add(
       label("按口味盘点。报废和赠送自留都不算收入。已记折价自动带入，只需增加漏记的部分。现金和电子支付统一按售价计算。"))
+    let adjustment = shift.sales.reduce(0) { $0 + $1.total - $1.subtotal }
+    if adjustment != 0 {
+      add(label("已计入整单调价 " + money(adjustment) + "，各口味按小计分摊。", 14))
+    }
     if shift.profit == nil {
       add(
         button("用当前档案补全缺失成本") { [unowned self] in
