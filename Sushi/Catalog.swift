@@ -47,14 +47,20 @@ class Catalog: Page {
     query.addAction(UIAction { [weak self] _ in self?.filter() }, for: .editingChanged)
   }
   override func drawPage() {
-    add(
-      row(
-        label(kind.rawValue + "手帐", 24),
-        button("＋ 添加", true) { [unowned self] in
-          let p = Editor()
-          p.kind = kind
-          push(p, "添加" + kind.rawValue)
-        }), query, results)
+    let create = UIButton(type: .custom)
+    create.setImage(UIImage(named: "catalog-add"), for: .normal)
+    create.accessibilityLabel = "添加" + kind.rawValue
+    NSLayoutConstraint.activate([
+      create.widthAnchor.constraint(equalToConstant: 44),
+      create.heightAnchor.constraint(equalToConstant: 44),
+    ])
+    create.addAction(UIAction { [weak self] _ in
+      guard let self else { return }
+      let editor = Editor()
+      editor.kind = self.kind
+      self.push(editor, "添加" + self.kind.rawValue)
+    }, for: .touchUpInside)
+    add(row(label(kind.rawValue + "手帐", 24), create), query, results)
     if kind == .sushi {
       add(label("内置五款军舰寿司使用示例售价与用量，正式出摊前请按实际情况调整。", 13))
       if book.missingExamples {
