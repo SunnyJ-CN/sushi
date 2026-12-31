@@ -10,7 +10,29 @@ import UIKit
     return config
   }
 }
-class Window: UIResponder, UIWindowSceneDelegate {
+class Window: UIResponder, UIWindowSceneDelegate, UIGestureRecognizerDelegate {
+  @objc private func dismissKeyboard() {
+    window?.endEditing(true)
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch)
+    -> Bool
+  {
+    var current = touch.view
+    while let view = current {
+      if view is UIControl || view is UITextView || view is UISearchBar { return false }
+      current = view.superview
+    }
+    return true
+  }
+
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+  ) -> Bool {
+    true
+  }
+
   var window: UIWindow?
   func scene(
     _ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions
@@ -19,6 +41,11 @@ class Window: UIResponder, UIWindowSceneDelegate {
     let w = UIWindow(windowScene: scene)
     w.overrideUserInterfaceStyle = .light
     w.tintColor = green
+    let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+    tap.delegate = self
+    tap.cancelsTouchesInView = false
+    tap.delaysTouchesEnded = false
+    w.addGestureRecognizer(tap)
     w.rootViewController = Tabs()
     window = w
     w.makeKeyAndVisible()
@@ -54,7 +81,7 @@ class Tabs: UITabBarController, UITabBarControllerDelegate {
     let icons = ["tab-sushi", "tab-food", "tab-stall", "tab-pack", "tab-data"]
     delegate = self
     let pages: [UIViewController] = [
-      Catalog(.sushi), Catalog(.food), stallEntry, Catalog(.pack), Dashboard()
+      Catalog(.sushi), Catalog(.food), stallEntry, Catalog(.pack), Dashboard(),
     ]
     viewControllers = pages.enumerated().map { i, p in
       p.title = names[i]
@@ -115,6 +142,8 @@ func field(_ hint: String, _ value: String = "", numeric: Bool = false) -> UITex
   f.text = value
   f.borderStyle = .roundedRect
   f.keyboardType = numeric ? .decimalPad : .default
+  f.returnKeyType = .done
+  f.addAction(UIAction { [weak f] _ in f?.resignFirstResponder() }, for: .editingDidEndOnExit)
   f.heightAnchor.constraint(equalToConstant: 44).isActive = true
   return f
 }
