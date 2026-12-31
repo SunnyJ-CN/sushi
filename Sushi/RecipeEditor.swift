@@ -28,7 +28,10 @@ extension Editor {
           self?.parts.removeAll { $0 == id }
           self?.refresh()
         }, for: .touchUpInside)
-      box.addArrangedSubview(row(thumbnail(part, side: 40), label(part.name, 16), remove))
+      let name = label(part.name, 16)
+      name.lineBreakMode = .byWordWrapping
+      name.setContentCompressionResistancePriority(.required, for: .vertical)
+      box.addArrangedSubview(row(thumbnail(part, side: 40), name, remove))
     }
     if let original, !original.batches.isEmpty, Set(original.parts) != Set(parts) {
       box.addArrangedSubview(label("保留历史记录，仅用配方一致的批次计算成本。", 13, coral))
@@ -70,7 +73,8 @@ private final class IngredientPicker: UITableViewController, UISearchResultsUpda
     super.viewDidLoad()
     title = "添加原料"
     tableView.backgroundColor = paper
-    tableView.rowHeight = 62
+    tableView.rowHeight = UITableView.automaticDimension
+    tableView.estimatedRowHeight = 68
     navigationItem.rightBarButtonItem = UIBarButtonItem(
       title: "新建食材",
       primaryAction: UIAction { [weak self] _ in
@@ -106,6 +110,14 @@ private final class IngredientPicker: UITableViewController, UISearchResultsUpda
     var content = cell.defaultContentConfiguration()
     content.image = Artwork.ingredient.image(item.id, name: item.name)
     content.imageProperties.maximumSize = CGSize(width: 40, height: 40)
+    content.imageProperties.reservedLayoutSize = CGSize(width: 40, height: 40)
+    content.directionalLayoutMargins = .init(top: 12, leading: 16, bottom: 12, trailing: 8)
+    content.prefersSideBySideTextAndSecondaryText = false
+    content.textToSecondaryTextVerticalPadding = 4
+    content.textProperties.numberOfLines = 0
+    content.textProperties.lineBreakMode = .byWordWrapping
+    content.secondaryTextProperties.numberOfLines = 0
+    content.secondaryTextProperties.lineBreakMode = .byWordWrapping
     content.text = item.name
     content.textProperties.color = green
     content.secondaryText =
