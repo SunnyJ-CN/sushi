@@ -49,6 +49,26 @@ var shift = Shift(
     Load(id: a, name: "肉松", count: 40, price: 500, cost: b.cost(a)),
     Load(id: c, name: "蟹柳", count: 20, price: 600, cost: 250),
   ], supplies: packs)
+do {
+  var session = shift
+  var order = session.order(editing: nil)
+  assert(packs.allSatisfy { order.packs[$0.id] == $0.perGuest })
+  order.packs[packs[0].id] = 3
+  session.record(order, editing: nil)
+  let time = session.sales[0].time
+  assert(session.guests == 1 && session.sales[0].loose == 0 && session.logged(a) == 0)
+  var revised = session.order(editing: 0)
+  revised.pieces = [a: 2, c: 1]
+  revised.prices[a] = 450
+  session.record(revised, editing: 0)
+  assert(session.guests == 1 && session.sales[0].time == time && session.sales[0].total == 1500)
+  assert(
+    session.available(editing: nil)[0].count == 38 && session.available(editing: 0)[0].count == 40)
+  assert(session.order(editing: 0).packs[packs[0].id] == 3)
+  let next = session.order(editing: nil)
+  assert(next.prices[a] == 500 && next.packs[packs[0].id] == packs[0].perGuest)
+}
+print("通过：一单一客、仅记客后补录、编辑库存与时间、本单耗材和折价独立")
 for j in 0..<20 {
   var s = Sale()
   for p in packs { s.packs[p.id] = p.perGuest }

@@ -3,151 +3,74 @@ import UIKit
 extension Stall {
   func run(_ shift: Shift) {
     let edit = editingSale
-    let old = edit.map { shift.sales[$0] }
-    var sale = old ?? Sale()
-    var loads = shift.loads
-    for k in loads.indices {
-      let id = loads[k].id
-      loads[k].count -= shift.logged(id) - (old?.pieces[id] ?? 0)
-      sale.prices[id] = sale.prices[id] ?? loads[k].price
+    let loads = shift.available(editing: edit)
+    var sale = pendingOrder ?? shift.order(editing: edit)
+    // Editing a past sale can use stock already selected for the pending customer.
+    for load in loads where sale.pieces[load.id, default: 0] > load.count {
+      sale.pieces[load.id] = load.count > 0 ? load.count : nil
     }
+    pendingOrder = sale
+    configureActions(shift, loads: loads)
     let waiting = shift.sales.filter { $0.pieces.isEmpty }.count
     let total = shift.sales.reduce(0) { $0 + $1.total }
-    add(
-      label("\(shift.guests) 客    已记 " + money(total), 24),
-      label(
-        shift.place + "   " + shift.start.formatted(date: .omitted, time: .shortened)
-          + " 开摊   ·   \(waiting) 单待补", 14, coral))
-    if edit != nil {
-      add(
-        button("退出本单修改") { [unowned self] in
-          editingSale = nil
-          refresh()
-        })
+    func metric(_ name: String, _ value: String, _ tint: UIColor = green) -> UIView {
+      let amount = label(value, 21, tint)
+      amount.numberOfLines = 1
+      amount.adjustsFontSizeToFitWidth = true
+      let column = UIStackView(arrangedSubviews: [
+        label(name, 11, green.withAlphaComponent(0.75)), amount,
+      ])
+      column.axis = .vertical
+      column.spacing = 3
+      return column
     }
+    let stats = row(
+      metric("已记金额", money(total), coral), metric("客数", "\(shift.guests)"),
+      metric("待补口味", "\(waiting) 单"))
+    stats.distribution = .fillProportionally
+    stats.spacing = 20
+    let info = label(
+      [shift.place, shift.start.formatted(date: .omitted, time: .shortened) + " 开摊"]
+        .filter { !$0.isEmpty }.joined(separator: "  ·  "), 12, green.withAlphaComponent(0.7))
+    info.numberOfLines = 1
+    add(card(stats, info))
+
     let tray = Tray(loads, selectable: true)
-    let detail = label("", 16)
-    let save = button("＋ 记一客", true) {}
-    detail.numberOfLines = 2
-    let record = { [weak host = self] in
-      if !sale.pieces.isEmpty { sale.loose = 0 }
-      var next = shift
-      if let edit {
-        next.sales[edit] = sale
-      } else {
-        sale.time = shift.timestamp()
-        next.sales.append(sale)
-      }
-      if host?.write({ $0.active = next }) == true {
-        host?.editingSale = nil
-        host?.refresh()
-        host?.scroll.contentOffset = .zero
-      }
-    }
-    let show = { [weak submit = save] in
-      let n = sale.pieces.values.reduce(0, +)
-      detail.text =
-        n == 0
-        ? "点选或单指划选，双指上下滚动"
-        : loads.filter { sale.pieces[$0.id] != nil }.map {
-          $0.name + " ×" + String(sale.pieces[$0.id] ?? 0)
-        }.joined(separator: "，")
-      let caption =
-        n > 0
-        ? "\(n) 个   " + money(sale.total) : "仅记客数" + (sale.loose > 0 ? " · \(sale.loose) 个" : "")
-      submit?.configuration?.title = (edit == nil ? "＋ \(sale.guests) 客    " : "保存修改    ") + caption
-    }
-    let saveAction = UIAction { _ in record() }
-    save.addAction(saveAction, for: .touchUpInside)
     var cursor = 0
     for l in loads {
       let n = sale.pieces[l.id] ?? 0
       tray.selected.formUnion(cursor..<(cursor + n))
       cursor += l.count
     }
-    tray.changed = { counts in
-      sale.pieces = counts
-      show()
+    let hint = label("单指划选 · 双指滚动", 12)
+    hint.textAlignment = .right
+    add(row(label("寿司木盒", 18), hint), tray)
+    if waiting > 0 { add(label("木盒余量尚未扣除待补订单", 12, coral)) }
+
+    let submit = button("", true) { [weak self] in
+      guard let self, let order = pendingOrder else { return }
+      var next = shift
+      next.record(order, editing: edit)
+      if write({ $0.active = next }) { resetOrder() }
     }
-    add(tray)
-    dock.addArrangedSubview(detail)
-    dock.addArrangedSubview(save)
-    if waiting > 0 { add(label("余量待核对 · 只扣除已选口味的销量", 13, coral)) }
-    let prices = UIStackView()
-    prices.axis = .vertical
-    prices.spacing = 6
-    func renderPrices(_ prices: UIStackView) {
-      prices.arrangedSubviews.forEach { $0.removeFromSuperview() }
-      for l in loads where l.count > 0 {
-        prices.addArrangedSubview(
-          card(
-            label(l.name + "   余 \(l.count)   原价 " + money(l.price)),
-            priceBar(sale.prices[l.id] ?? l.price) { [weak prices] v in
-              sale.prices[l.id] = min(l.price, v)
-              if let prices { renderPrices(prices) }
-              show()
-            }))
-      }
+    func update(_ order: Sale) {
+      let action = edit == nil ? "记一客" : "保存修改"
+      let details = order.quantity == 0 ? "" : "     \(order.quantity) 个    \(money(order.total))"
+      submit.configuration?.title = action + details
     }
-    renderPrices(prices)
-    func discount(_ f: (Int) -> Int) {
-      for l in loads { sale.prices[l.id] = f(l.price) }
-      show()
-      renderPrices(prices)
+    tray.changed = { [weak self] counts in
+      self?.pendingOrder?.pieces = counts
+      if let current = self?.pendingOrder { update(current) }
     }
-    dock.insertArrangedSubview(
-      row(
-        button("原价") { discount { $0 } }, button("每个减 1") { discount { max(0, $0 - 100) } },
-        button("八折") { discount { Int((Double($0) * 0.8).rounded()) } },
-        button("清空") { [weak tray] in tray?.clear() }), at: 1)
-    let packRows = UIStackView()
-    packRows.axis = .vertical
-    func packs() {
-      packRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
-      for p in shift.supplies {
-        sale.packs[p.id] = sale.packs[p.id] ?? p.perGuest
-        packRows.addArrangedSubview(
-          row(label(p.name), step(sale.packs[p.id] ?? 0) { sale.packs[p.id] = $0 }))
-      }
+    update(sale)
+    dock.addArrangedSubview(submit)
+    if !shift.supplies.isEmpty {
+      dock.addArrangedSubview(
+        supplyStrip(shift.supplies, packs: sale.packs) { [weak self] id, count in
+          self?.pendingOrder?.packs[id] = count
+        })
     }
-    add(
-      row(
-        label("本单客数"),
-        step(sale.guests, range: 1...99) { n in
-          for p in shift.supplies {
-            sale.packs[p.id] = max(0, (sale.packs[p.id] ?? 0) + (n - sale.guests) * p.perGuest)
-          }
-          sale.guests = n
-          packs()
-          show()
-        }),
-      row(
-        label("未分口味个数"),
-        step(sale.loose) {
-          sale.loose = $0
-          show()
-        }))
-    packs()
-    add(packRows)
-    show()
-    add(button("单品调价与余量") { prices.isHidden.toggle() }, prices)
-    prices.isHidden = true
     if edit == nil {
-      add(
-        row(
-          button("中途补货") { [unowned self] in
-            let p = Refill()
-            p.shift = shift
-            push(p, "中途补货")
-          }, button("收摊核对") { [unowned self] in closeShift(shift) }))
-      if !shift.sales.isEmpty {
-        add(
-          button("撤销上一单") { [unowned self] in
-            alert("撤销上一单并退回耗材？") { [weak self] in
-              if self?.write({ $0.active?.sales.removeLast() }) == true { self?.refresh() }
-            }
-          })
-      }
       add(label("本场流水", 19))
       for j in shift.sales.indices.reversed() {
         let s = shift.sales[j]
@@ -156,6 +79,8 @@ extension Stall {
             s.time.formatted(date: .omitted, time: .shortened) + "    \(s.guests) 客    "
               + (s.pieces.isEmpty ? "待补口味" : money(s.total)) + "    修改"
           ) { [unowned self] in
+            suspendedOrder = pendingOrder
+            pendingOrder = nil
             editingSale = j
             refresh()
             scroll.contentOffset = .zero
@@ -163,9 +88,99 @@ extension Stall {
       }
     }
   }
-  func closeShift(_ shift: Shift) {
+  private func resetOrder() {
+    pendingOrder = suspendedOrder
+    suspendedOrder = nil
+    editingSale = nil
+    refresh()
+    scroll.contentOffset = .zero
+  }
+
+  private func configureActions(_ shift: Shift, loads: [Load]) {
+    let adjust = UIAction(title: "本单调价", image: UIImage(systemName: "tag")) { [weak self] _ in
+      guard let self, let order = pendingOrder else { return }
+      let page = OrderPrices()
+      page.loads = loads.filter { $0.count > 0 }
+      page.prices = order.prices
+      page.apply = { [weak self] in self?.pendingOrder?.prices = $0 }
+      push(page, "本单调价")
+    }
+    if editingSale != nil {
+      title = "修改流水"
+      navigationItem.rightBarButtonItems = [
+        UIBarButtonItem(
+          title: "取消修改", primaryAction: UIAction { [weak self] _ in self?.resetOrder() }),
+        UIBarButtonItem(image: UIImage(systemName: "tag"), primaryAction: adjust),
+      ]
+      return
+    }
+    var actions = [
+      adjust,
+      UIAction(title: "中途补货", image: UIImage(systemName: "shippingbox")) {
+        [weak self] _ in
+        let p = Refill()
+        p.shift = shift
+        self?.push(p, "中途补货")
+      },
+    ]
+    if !shift.sales.isEmpty {
+      actions.append(
+        UIAction(
+          title: "撤销上一单", image: UIImage(systemName: "arrow.uturn.backward"),
+          attributes: .destructive
+        ) { [weak self] _ in
+          self?.alert("撤销上一单并退回耗材？") { [weak self] in
+            if self?.write({ $0.active?.sales.removeLast() }) == true { self?.refresh() }
+          }
+        })
+    }
+    let more = UIBarButtonItem(
+      image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: actions))
+    more.accessibilityLabel = "更多"
+    var style = UIButton.Configuration.filled()
+    style.title = "收摊"
+    style.cornerStyle = .capsule
+    style.baseBackgroundColor = coral
+    style.contentInsets = .init(top: 7, leading: 15, bottom: 7, trailing: 15)
+    let close = UIButton(
+      configuration: style,
+      primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        if pendingOrder?.pieces.isEmpty == false {
+          alert("本单还没记入流水，继续收摊将不计入这单的明细。") { [weak self] in self?.closeShift(shift) }
+        } else {
+          closeShift(shift)
+        }
+      })
+    navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: close), more]
+  }
+
+  private func closeShift(_ shift: Shift) {
     let p = Closing()
     p.shift = shift
     push(p, "收摊核对")
+  }
+}
+
+private final class OrderPrices: Page {
+  var loads: [Load] = []
+  var prices: Counts = [:]
+  var apply: ((Counts) -> Void)?
+  override func drawPage() {
+    if loads.isEmpty { return add(label("木盒里已经没有寿司了")) }
+    for load in loads {
+      add(
+        card(
+          label(load.name + "   ·   余 \(load.count) 个", 17),
+          priceBar(prices[load.id] ?? load.price, maximum: load.price) { [weak self] in
+            self?.prices[load.id] = $0
+          }))
+    }
+    dock.addArrangedSubview(
+      button("仅应用到本单", true) { [weak self] in
+        guard let self else { return }
+        apply?(prices)
+        back()
+      })
   }
 }

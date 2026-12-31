@@ -1,11 +1,11 @@
 import UIKit
 
-func priceBar(_ value: Int, change: @escaping (Int) -> Void) -> UIView {
+func priceBar(_ value: Int, maximum: Int = .max, change: @escaping (Int) -> Void) -> UIView {
   let display = label(money(value), 18, coral)
   var current = value
   func bump(_ v: Int) -> UIButton {
     button(v > 0 ? "+\(decimal(Double(v)/100))" : "−\(decimal(Double(-v)/100))") {
-      current = max(0, current + v)
+      current = min(maximum, max(0, current + v))
       display.text = money(current)
       change(current)
     }
@@ -57,6 +57,10 @@ class Stall: Page, UIScrollViewDelegate {
       run(shift)
       return
     }
+    navigationItem.rightBarButtonItems = nil
+    suspendedOrder = nil
+    pendingOrder = nil
+    editingSale = nil
     title = "开始出摊"
     #if DEBUG
       if !initialized {
@@ -175,5 +179,7 @@ class Stall: Page, UIScrollViewDelegate {
       id: item.id, name: item.name, count: n, price: previous?.price ?? item.price,
       cost: book.cost(item.id))
   }
+  var suspendedOrder: Sale?
+  var pendingOrder: Sale?
   var editingSale: Int?
 }

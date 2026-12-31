@@ -59,11 +59,12 @@ struct Load: Codable {
 }
 struct Sale: Codable {
   var time = Date()
-  var guests = 1
+  fileprivate(set) var guests = 1
   var pieces: Counts = [:]
   var prices: Counts = [:]
   var packs: Counts = [:]
-  var loose = 0
+  fileprivate(set) var loose = 0
+  var quantity: Int { pieces.values.reduce(0, +) }
   var total: Int { pieces.reduce(0) { $0 + $1.value * prices[$1.key, default: 0] } }
 }
 struct Tally: Codable {
@@ -111,6 +112,35 @@ struct Shift: Codable {
   var note = ""
   var guests: Int { sales.reduce(0) { $0 + $1.guests } }
   func logged(_ id: String) -> Int { sales.reduce(0) { $0 + $1.pieces[id, default: 0] } }
+  func order(editing index: Int?) -> Sale {
+    var sale = index.map { sales[$0] } ?? Sale()
+    for item in supplies where sale.packs[item.id] == nil { sale.packs[item.id] = item.perGuest }
+    for load in loads where sale.prices[load.id] == nil { sale.prices[load.id] = load.price }
+    return sale
+  }
+  func available(editing index: Int?) -> [Load] {
+    let returned = index.map { sales[$0].pieces } ?? [:]
+    return loads.map { load in
+      var remaining = load
+      remaining.count += returned[load.id, default: 0] - logged(load.id)
+      return remaining
+    }
+  }
+  mutating func record(_ order: Sale, editing index: Int?) {
+    var sale = order
+    if let index {
+      // Preserve the original time and guest count of legacy group orders.
+      sale.time = sales[index].time
+      sale.guests = sales[index].guests
+      sale.loose = sale.pieces.isEmpty ? sales[index].loose : 0
+      sales[index] = sale
+    } else {
+      sale.time = timestamp()
+      sale.guests = 1
+      sale.loose = 0
+      sales.append(sale)
+    }
+  }
   func sold(_ l: Load) -> Int {
     let t = sheet[l.id] ?? Tally()
     return l.count - t.waste - t.other

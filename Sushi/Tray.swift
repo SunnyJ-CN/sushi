@@ -70,10 +70,6 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
       invalidateIntrinsicContentSize()
     }
   }
-  func clear() {
-    selected.removeAll()
-    notify()
-  }
   func notify() {
     var counts = Counts()
     for i in selected { if let l = load(at: i) { counts[l.id, default: 0] += 1 } }
