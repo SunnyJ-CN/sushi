@@ -1,6 +1,30 @@
 import UIKit
 
 final class Tray: UIView, UIGestureRecognizerDelegate {
+  // Keep the backing bitmap close to viewport size even when the box spans many screens.
+  private final class Canvas: UIView {
+    override func draw(_ rect: CGRect) {
+      guard let tray = superview as? Tray else { return }
+      UIGraphicsGetCurrentContext()?.translateBy(x: 0, y: -frame.minY)
+      tray.paintVisible(frame)
+    }
+  }
+  private let canvas = Canvas()
+  func updateWindow() {
+    guard let window else { return }
+    let visible = convert(window.bounds, from: window).intersection(bounds)
+    guard !visible.isEmpty else { return }
+    if !canvas.frame.contains(visible) || canvas.frame.width != bounds.width
+      || canvas.frame.maxY > bounds.height
+    {
+      canvas.frame = visible.insetBy(dx: 0, dy: -240).intersection(bounds).integral
+      canvas.setNeedsDisplay()
+    }
+  }
+  func redraw() {
+    canvas.setNeedsDisplay()
+    setNeedsLayout()
+  }
   var loads: [Load] = []
   var selected = Set<Int>()
   var images = [String: UIImage]()
@@ -22,7 +46,9 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     clipsToBounds = true
     layer.borderWidth = 3
     layer.borderColor = UIColor.brown.withAlphaComponent(0.65).cgColor
-    contentMode = .redraw
+    canvas.isUserInteractionEnabled = false
+    canvas.backgroundColor = .clear
+    addSubview(canvas)
     if selectable {
       let pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
       pan.maximumNumberOfTouches = 1
@@ -38,6 +64,7 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
   ) -> Bool { otherGestureRecognizer.view is UIScrollView }
   override func layoutSubviews() {
     super.layoutSubviews()
+    updateWindow()
     if width != bounds.width {
       width = bounds.width
       invalidateIntrinsicContentSize()
@@ -51,7 +78,7 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     var counts = Counts()
     for i in selected { if let l = load(at: i) { counts[l.id, default: 0] += 1 } }
     changed?(counts)
-    setNeedsDisplay()
+    redraw()
   }
   func load(at index: Int) -> Load? {
     var offset = index
@@ -83,11 +110,11 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     last = end
     notify()
   }
-  override func draw(_ dirty: CGRect) {
+  func paintVisible(_ dirty: CGRect) {
     let m = layout
     guard m.unit > 0 else { return }
     UIColor.brown.withAlphaComponent(0.14).setStroke()
-    for y in stride(from: 0, to: bounds.height, by: 9) {
+    for y in stride(from: floor(dirty.minY / 9) * 9 - 9, to: dirty.maxY + 9, by: 9) {
       let p = UIBezierPath()
       p.move(to: CGPoint(x: 0, y: y))
       p.addQuadCurve(
@@ -95,7 +122,10 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
         controlPoint: CGPoint(x: bounds.midX, y: y + 6 * sin(y)))
       p.stroke()
     }
-    for i in 0..<total {
+    let first = max(0, Int(dirty.minY / m.vertical) - 1) * 10
+    let upper = min(total, (Int(dirty.maxY / m.vertical) + 1) * 10)
+    guard first < upper else { return }
+    for i in first..<upper {
       let r = m.rect(i)
       guard dirty.intersects(r), let l = load(at: i) else { continue }
       if let image = images[l.id] { image.draw(in: r) } else { Self.paint(l.name, r) }

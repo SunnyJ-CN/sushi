@@ -23,7 +23,18 @@ func choice(_ values: [String], selected: String, change: @escaping (String) -> 
     UIAction { [weak s] _ in change(values[s?.selectedSegmentIndex ?? 0]) }, for: .valueChanged)
   return s
 }
-class Stall: Page {
+class Stall: Page, UIScrollViewDelegate {
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    scroll.delegate = self
+  }
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    for case let tray as Tray in list.arrangedSubviews { tray.updateWindow() }
+  }
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    scrollViewDidScroll(scroll)
+  }
   var draft = Shift()
   let place = field("地点，如河畔夜市")
   let start = UIDatePicker()
@@ -126,7 +137,7 @@ class Stall: Page {
     preview.loads = draft.loads
     preview.loadImages()
     preview.invalidateIntrinsicContentSize()
-    preview.setNeedsDisplay()
+    preview.redraw()
     summary.text = "今日木盒    \(preview.total) 个"
   }
   func load(_ item: Item, _ n: Int) -> Load {
