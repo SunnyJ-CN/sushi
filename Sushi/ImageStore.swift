@@ -36,7 +36,11 @@ enum Token {
 }
 extension Artwork {
   func file(_ id: String) -> URL { URL.documentsDirectory.appending(path: "\(id)-\(rawValue).png") }
-  func image(_ id: String) -> UIImage? { UIImage(contentsOfFile: file(id).path) }
+  func image(_ id: String, name: String) -> UIImage? {
+    if let custom = UIImage(contentsOfFile: file(id).path) { return custom }
+    guard let key = bundledName(for: name) else { return nil }
+    return UIImage(named: key)
+  }
   func generate(_ item: Item, names: [String], key: String) async throws {
     let prompt = prompt(item.name, materials: names).replacingOccurrences(
       of: "透明 PNG", with: "纯白单色背景，便于抠图"

@@ -2,7 +2,9 @@ import PhotosUI
 import UIKit
 
 func thumbnail(_ item: Item) -> UIView {
-  if let image = (item.kind == .sushi ? Artwork.sticker : Artwork.ingredient).image(item.id) {
+  if let image = (item.kind == .sushi ? Artwork.sticker : Artwork.ingredient).image(
+    item.id, name: item.name)
+  {
     let v = UIImageView(image: image)
     v.contentMode = .scaleAspectFit
     NSLayoutConstraint.activate([
@@ -15,7 +17,7 @@ func thumbnail(_ item: Item) -> UIView {
       ctx.cgContext.translateBy(x: 28, y: 28)
       ctx.cgContext.rotate(by: 0.45)
       let rect = CGRect(x: -14, y: -25, width: 28, height: 50)
-      if let image = Artwork.tray.image(item.id) {
+      if let image = Artwork.tray.image(item.id, name: item.name) {
         image.draw(in: rect)
       } else {
         Tray.paint(item.name, rect)
@@ -31,7 +33,7 @@ func thumbnail(_ item: Item) -> UIView {
 extension Tray {
   func loadImages() {
     images.removeAll()
-    for l in loads { images[l.id] = Artwork.tray.image(l.id) }
+    for l in loads { images[l.id] = Artwork.tray.image(l.id, name: l.name) }
   }
 }
 extension Detail: PHPickerViewControllerDelegate {
@@ -55,7 +57,7 @@ extension Detail: PHPickerViewControllerDelegate {
         present(a, animated: true)
       })
     for art in (item.kind == .food ? [Artwork.ingredient] : [.sticker, .tray]) {
-      let image = UIImageView(image: art.image(key))
+      let image = UIImageView(image: art.image(key, name: item.name))
       image.contentMode = .scaleAspectFit
       image.heightAnchor.constraint(equalToConstant: image.image == nil ? 0 : 116).isActive = true
       let title = art == .tray ? "军舰俯视图" : "手帐图标"
