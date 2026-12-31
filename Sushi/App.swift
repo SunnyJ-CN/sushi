@@ -100,6 +100,7 @@ extension UITextField {
   var number: Double { Double(entry) ?? -1 }
 }
 class Page: UIViewController {
+  var hidesNavigationBar: Bool { false }
   let list = UIStackView()
   let scroll = UIScrollView()
   let dock = UIStackView()
@@ -145,6 +146,7 @@ class Page: UIViewController {
   }
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    navigationController?.setNavigationBarHidden(hidesNavigationBar, animated: animated)
     refresh()
   }
   func refresh() {

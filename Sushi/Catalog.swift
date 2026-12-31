@@ -31,6 +31,7 @@ func step(_ initial: Int, range: ClosedRange<Int> = 0...9999, change: @escaping 
   return row(value, s)
 }
 class Catalog: Page {
+  override var hidesNavigationBar: Bool { true }
   let kind: Kind
   let query = field("搜索名称")
   init(_ kind: Kind) {
