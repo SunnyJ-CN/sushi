@@ -54,12 +54,13 @@ class Catalog: Page {
       create.widthAnchor.constraint(equalToConstant: 44),
       create.heightAnchor.constraint(equalToConstant: 44),
     ])
-    create.addAction(UIAction { [weak self] _ in
-      guard let self else { return }
-      let editor = Editor()
-      editor.kind = self.kind
-      self.push(editor, "添加" + self.kind.rawValue)
-    }, for: .touchUpInside)
+    create.addAction(
+      UIAction { [weak self] _ in
+        guard let self else { return }
+        let editor = Editor()
+        editor.kind = self.kind
+        self.push(editor, "添加" + self.kind.rawValue)
+      }, for: .touchUpInside)
     add(row(label(kind.rawValue + "手帐", 24), create), query, results)
     if kind == .sushi {
       add(label("内置五款军舰寿司使用示例售价与用量，正式出摊前请按实际情况调整。", 13))
@@ -142,6 +143,12 @@ private final class CatalogCell: UIControl {
 }
 
 class Editor: Page {
+  var selectedArtwork: Artwork?
+  var draftImages = [Artwork: Data]()
+  let newID = UUID().uuidString
+  var itemID: String { original?.id ?? newID }
+  var importing = false
+  var onCreated: ((Item) -> Void)?
   var kind = Kind.food
   var original: Item?
   var parts = [String]()
@@ -163,6 +170,15 @@ class Editor: Page {
     }
   }
   override func drawPage() {
+    navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .save, primaryAction: UIAction { [weak self] _ in self?.save() })
+    navigationItem.rightBarButtonItem?.isEnabled = !importing
+    if kind == .sushi {
+      add(card(row(label("名称", 16), name), row(label("定价", 16), price, label("元 / 个", 14))))
+      recipeEditor()
+      illustrations()
+      return
+    }
     add(name)
     if kind != .sushi {
       let units = kind == .food ? ["克", "毫升", "张", "个", "份"] : ["个", "双", "张", "套", "根"]
@@ -174,24 +190,13 @@ class Editor: Page {
       u.isEnabled = original == nil
       add(card(label(kind == .food ? "净含量与单位（自制品按一份填写）" : "每包件数与单位"), size, u))
     }
-    add(card(label(kind == .sushi ? "单个定价（元）" : "整包价格（自制品可留空）"), price))
+    add(card(label(kind == .pack ? "整包价格（元）" : "整包价格（自制品可留空）"), price))
     if kind == .pack {
       add(row(label("每客默认用量"), step(per) { [unowned self] in per = $0 }))
     } else {
-      add(label(kind == .sushi ? "选择原材料，制作时再记用量" : "自制食材可勾选原料，按产出计算成本", 17))
-      for i in book.items where i.kind == .food && i.id != original?.id {
-        let toggle = UISwitch()
-        toggle.isOn = parts.contains(i.id)
-        toggle.isEnabled = original?.batches.isEmpty ?? true
-        toggle.addAction(
-          UIAction { [unowned self, weak toggle] _ in
-            if toggle?.isOn == true { parts.append(i.id) } else { parts.removeAll { $0 == i.id } }
-          }, for: .valueChanged)
-        add(row(label(i.name), toggle))
-      }
-      if original?.batches.isEmpty == false { add(label("已有制作记录，变更配方请新建条目。", 13, coral)) }
+      recipeEditor()
     }
-    add(button("保存", true) { [unowned self] in save() })
+    illustrations()
   }
   func save() {
     guard !name.entry.isEmpty,
@@ -199,10 +204,10 @@ class Editor: Page {
         $0.kind == kind && $0.name == name.entry && $0.id != original?.id
       }), size.number > 0.0001, size.number <= 1e7
     else { return alert("检查名称是否重复，以及净含量是否有效") }
-    guard kind != .sushi || !parts.isEmpty else { return alert("请先在食材页添加并选中原材料") }
+    guard kind != .sushi || !parts.isEmpty else { return alert("点配方旁的加号，至少添加一种原料") }
     let yuan = kind == .food && !parts.isEmpty ? 0 : price.number
     guard (0...100000).contains(yuan) else { return alert("请输入有效价格") }
-    var i = original ?? Item(kind: kind, name: name.entry, price: 0)
+    var i = original ?? Item(id: newID, kind: kind, name: name.entry, price: 0)
     i.name = name.entry
     i.price = Int((yuan * 100).rounded())
     i.parts = parts
@@ -213,6 +218,7 @@ class Editor: Page {
       key == i.id || book.item(key)?.parts.contains(where: reachesSelf) == true
     }
     guard !parts.contains(where: reachesSelf) else { return alert("食材不能循环引用") }
+    guard saveArtwork() else { return }
     if write({ b in
       if let index = b.items.firstIndex(where: { $0.id == i.id }) {
         b.items[index] = i
@@ -220,7 +226,10 @@ class Editor: Page {
         b.items.append(i)
       }
     }) {
-      if original == nil && kind != .pack, let nav = navigationController {
+      if let onCreated {
+        onCreated(i)
+        back()
+      } else if original == nil && kind != .pack, let nav = navigationController {
         let detail = Detail()
         detail.key = i.id
         detail.hidesBottomBarWhenPushed = true
@@ -232,7 +241,6 @@ class Editor: Page {
   }
 }
 class Detail: Page {
-  var selectedArtwork: Artwork?
   var key = ""
   override func drawPage() {
     guard let i = book.item(key) else { return }
@@ -257,6 +265,5 @@ class Detail: Page {
         }
       }
     }
-    illustrations(i)
   }
 }
