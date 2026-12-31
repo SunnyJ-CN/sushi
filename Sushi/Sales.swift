@@ -459,6 +459,7 @@ private final class ReceiptEditor: EditingPage {
     let pieces: Counts
     let packs: Counts
     let amount: String
+    let lines: [String: String]
   }
 
   private let shift: Shift
@@ -468,6 +469,12 @@ private final class ReceiptEditor: EditingPage {
   private let amount = field("", numeric: true)
   private let breakdown = label("", 12)
   private var heldAmount: String?
+  private var lineFields = [String: UITextField]()
+  private var lineCaptions = [String: UILabel]()
+  private var invalidFlavor: String?
+  private var lineEntries: [String: String] {
+    lineFields.filter { order.pieces[$0.key] != nil }.mapValues { $0.entry }
+  }
   private let units = label("", 13)
 
   init(shift: Shift, index: Int, reserved: Counts) {
@@ -502,17 +509,7 @@ private final class ReceiptEditor: EditingPage {
     flavors.spacing = 6
     for load in shift.available(editing: index) {
       let limit = max(0, load.count - reserved[load.id, default: 0])
-      let price = order.prices[load.id] ?? load.price
-      let controls = step(order.pieces[load.id, default: 0], range: 0...max(1, limit)) {
-        [weak self] n in
-        self?.order.pieces[load.id] = n > 0 ? n : nil
-        self?.updateAmount()
-      }
-      controls.isUserInteractionEnabled = limit > 0
-      controls.alpha = limit == 0 ? 0.4 : 1
-      let detail = money(price) + " / 个" + (limit == 0 ? " · 无余量" : "")
-      flavors.addArrangedSubview(
-        line(load.name, detail, Artwork.sticker.image(load.id, name: load.name), controls))
+      flavors.addArrangedSubview(flavorRow(load, limit: limit))
     }
     add(label("寿司明细", 18), flavors)
     if !reserved.isEmpty { add(label("已为营业页选中的寿司预留数量", 12)) }
@@ -550,8 +547,86 @@ private final class ReceiptEditor: EditingPage {
     trackDraft(
       "流水",
       read: { [unowned self] in
-        Draft(pieces: order.pieces, packs: order.packs, amount: amount.entry)
+        Draft(pieces: order.pieces, packs: order.packs, amount: amount.entry, lines: lineEntries)
       }, save: { [weak self] in self?.save() })
+  }
+
+  private func flavorRow(_ load: Load, limit: Int) -> UIView {
+    let id = load.id
+    let price = order.prices[id] ?? load.price
+    let input = field("", numeric: true)
+    input.textAlignment = .right
+    input.textColor = green
+    input.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
+    input.adjustsFontSizeToFitWidth = true
+    input.minimumFontSize = 11
+    input.clearButtonMode = .whileEditing
+    input.accessibilityLabel = load.name + "小计，元"
+    input.addAction(
+      UIAction { [weak self, weak input] _ in
+        guard let self, let input else { return }
+        let frame = input.convert(input.bounds, to: scroll)
+        scroll.scrollRectToVisible(frame.insetBy(dx: 0, dy: -12), animated: true)
+      }, for: .editingDidBegin)
+    input.text = order.lineTotals?[id].map { yuan(Double($0)) }
+    input.widthAnchor.constraint(equalToConstant: 108).isActive = true
+    input.addAction(
+      UIAction { [weak self] _ in
+        // A line edit replaces a previous whole-order override.
+        self?.amount.text = nil
+        self?.updateAmount()
+      }, for: .editingChanged)
+    lineFields[id] = input
+    let caption = label("小计", 13)
+    lineCaptions[id] = caption
+    let payment = row(caption, label("¥", 15), input)
+    let group = UIStackView()
+    group.axis = .vertical
+    group.spacing = 3
+    let controls = step(order.pieces[id, default: 0], range: 0...max(1, limit)) {
+      [weak self, weak group] n in
+      guard let self, let group else { return }
+      order.pieces[id] = n > 0 ? n : nil
+      if n == 0 {
+        payment.removeFromSuperview()
+      } else if payment.superview == nil {
+        group.addArrangedSubview(payment)
+      }
+      updateAmount()
+    }
+    controls.isUserInteractionEnabled = limit > 0
+    controls.alpha = limit == 0 ? 0.4 : 1
+    let detail = money(price) + " / 个" + (limit == 0 ? " · 无余量" : "")
+    group.addArrangedSubview(
+      line(load.name, detail, Artwork.sticker.image(id, name: load.name), controls))
+    if order.pieces[id] != nil { group.addArrangedSubview(payment) }
+    return group
+  }
+
+  private func updateLines() {
+    invalidFlavor = nil
+    var totals = Counts()
+    for load in shift.loads {
+      let id = load.id
+      guard let n = order.pieces[id], let input = lineFields[id] else { continue }
+      let automatic = n * (order.prices[id] ?? load.price)
+      input.attributedPlaceholder = NSAttributedString(
+        string: yuan(Double(automatic)), attributes: [.foregroundColor: green])
+      let caption = lineCaptions[id]
+      caption?.textColor = green
+      if !input.entry.isEmpty {
+        guard let cents = Sale.parseTotal(input.entry) else {
+          invalidFlavor = load.name
+          caption?.text = "请检查小计"
+          caption?.textColor = coral
+          continue
+        }
+        totals[id] = cents
+      }
+      let savings = n * load.price - (totals[id] ?? automatic)
+      caption?.text = savings > 0 ? "折价小计 · 省 " + money(savings) : "小计"
+    }
+    order.lineTotals = totals.isEmpty ? nil : totals
   }
 
   private func line(_ name: String, _ detail: String, _ image: UIImage?, _ controls: UIView)
@@ -574,6 +649,7 @@ private final class ReceiptEditor: EditingPage {
   }
 
   private func updateAmount() {
+    updateLines()
     units.text = order.quantity == 0 ? "仅记客" : "共 \(order.quantity) 个"
     // Switching the last piece to another flavor can briefly leave the list empty.
     if order.quantity == 0 && amount.isEnabled {
@@ -589,12 +665,15 @@ private final class ReceiptEditor: EditingPage {
     } else {
       breakdown.text = amount.entry.isEmpty ? "自动合计 · 点金额改价" : "商品小计 " + money(order.subtotal)
     }
-    let value = amount.isEnabled ? yuan(Double(order.subtotal)) : "—"
+    if invalidFlavor != nil { breakdown.text = "请检查各款小计" }
+    let value = amount.isEnabled && invalidFlavor == nil ? yuan(Double(order.subtotal)) : "—"
     amount.attributedPlaceholder = NSAttributedString(
       string: value, attributes: [.foregroundColor: green])
   }
 
   private func save() {
+    updateLines()
+    if let invalidFlavor { return alert(invalidFlavor + "的小计需为非负金额，最多两位小数") }
     var revised = order
     if amount.entry.isEmpty {
       revised.manualTotal = nil
