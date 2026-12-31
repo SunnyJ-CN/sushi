@@ -27,15 +27,6 @@ let a = sushi[0].id
 let c = sushi[1].id
 assert(b.cost(a) == 200 && b.cost(c) == 150)
 assert(sushi.map(\.name) == ["肉松寿司", "蟹柳寿司", "海草寿司", "鲱鱼籽寿司", "玉子烧寿司"])
-assert(!b.missingExamples)
-var oldBook = Book.starter()
-let existing = Item(kind: .food, name: "肉松", unit: "克", size: 100, price: 1100)
-oldBook.items.append(existing)
-try oldBook.addExamples()
-try oldBook.addExamples()
-assert(oldBook.items.count == b.items.count)
-assert(oldBook.items.first { $0.name == "肉松寿司" }!.parts.contains(existing.id))
-assert(oldBook.item(existing.id)?.price == 1100)
 for item in b.items where item.kind != .pack {
   assert(b.cost(item.id) != nil)
   for art in (item.kind == .food ? [Artwork.ingredient] : [.sticker, .tray]) {
@@ -45,14 +36,14 @@ for item in b.items where item.kind != .pack {
         atPath: "Sushi/Assets.xcassets/" + name + ".imageset/" + name + ".png"))
   }
 }
-print("通过：五种口味、全部离线素材、重复导入与原料引用")
+print("通过：五种口味、全部离线素材、原料引用")
 var weighted = sushi[0]
 var second = weighted.batches[0].used
 second[weighted.parts.last!] = 140
 weighted.batches.append(Batch(yield: 20, used: second))
 assert(weighted.average(weighted.parts.last!) == 8)
 let packs = b.items.filter { $0.kind == .pack }
-assert(Set(Book.starter().items.map(\.name)) == Set(["盒子", "竹签", "筷子", "袋子"]))
+assert(Set(packs.map(\.name)) == Set(["盒子", "竹签", "筷子", "袋子"]))
 var shift = Shift(
   loads: [
     Load(id: a, name: "肉松", count: 40, price: 500, cost: b.cost(a)),

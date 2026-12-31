@@ -126,96 +126,68 @@ struct Book: Codable {
     }
     return total
   }
-  static func starter() -> Book {
-    Book(items: [
-      Item(kind: .pack, name: "盒子", price: 0),
-      Item(kind: .pack, name: "竹签", unit: "根", price: 0, perGuest: 0),
-      Item(kind: .pack, name: "筷子", unit: "双", price: 0),
-      Item(kind: .pack, name: "袋子", price: 0, perGuest: 0),
-    ])
-  }
-  static func sample() -> Book {
-    var b = Book()
-    func put(_ i: Item) -> String {
-      b.items.append(i)
-      return i.id
-    }
-    let rice = put(Item(kind: .food, name: "大米", unit: "克", size: 1000, price: 1000))
-    let vinegar = put(Item(kind: .food, name: "寿司醋", unit: "毫升", size: 500, price: 1000))
-    let ball = put(
-      Item(
-        kind: .food, name: "饭团", price: 0, parts: [rice, vinegar],
-        batches: [Batch(yield: 20, used: [rice: 500, vinegar: 50])]))
-    let sea = put(Item(kind: .food, name: "海苔", unit: "张", size: 10, price: 600))
-    for (n, price, retail) in [
-      ("肉松", 1400, 500), ("蟹柳", 900, 450), ("海草", 600, 400), ("鲱鱼籽", 2400, 650), ("玉子烧", 800, 450),
-    ] {
-      let main = put(Item(kind: .food, name: n, unit: "克", size: 100, price: price))
-      b.items.append(
-        Item(
-          kind: .sushi, name: n + "寿司", price: retail, parts: [ball, sea, main],
-          batches: [Batch(yield: 10, used: [ball: 10, sea: 5, main: 100])]))
-    }
-    b.items += [
-      Item(kind: .pack, name: "盒子", price: 40), Item(kind: .pack, name: "筷子", unit: "双", price: 10),
-      Item(kind: .pack, name: "竹签", unit: "根", price: 3, perGuest: 0),
-      Item(kind: .pack, name: "袋子", price: 8, perGuest: 0),
-    ]
-    return b
-  }
-  var missingExamples: Bool {
-    let current = Set(
-      items.filter { $0.kind == .sushi }.compactMap { Artwork.sticker.bundledName(for: $0.name) })
-    return current.count < Artwork.fillings.count
-  }
-  // Existing prices and recipes win. Remap the sample references to the actual local IDs.
-  mutating func addExamples() throws {
-    var ids = [String: String]()
-    var merged = items
-    for var entry in Book.sample().items where entry.kind != .pack {
-      if let existing = merged.first(where: { i in
-        guard i.kind == entry.kind else { return false }
-        if i.kind == .sushi {
-          return Artwork.sticker.bundledName(for: i.name)
-            == Artwork.sticker.bundledName(for: entry.name)
-        }
-        return i.name == entry.name
-      }) {
-        guard existing.unit == entry.unit || (entry.name == "饭团" && existing.unit == "份") else {
-          throw ExampleConflict(name: entry.name, unit: entry.unit)
-        }
-        ids[entry.id] = existing.id
-        continue
-      }
-      entry.parts = entry.parts.map { ids[$0] ?? $0 }
-      for k in entry.batches.indices {
-        let usage = entry.batches[k].used
-        entry.batches[k].used = Dictionary(
-          uniqueKeysWithValues: usage.map { (ids[$0.key] ?? $0.key, $0.value) })
-      }
-      merged.append(entry)
-    }
-    items = merged
-  }
-  struct ExampleConflict: LocalizedError {
-    let name: String, unit: String
-    var errorDescription: String? { "已有" + name + "的单位与示例（" + unit + "）不一致，未改动账本。" }
+  static func initial() -> Book {
+    #if DEBUG
+      return sample()
+    #else
+      return Book()
+    #endif
   }
 
+  #if DEBUG
+    static func sample() -> Book {
+      var b = Book()
+      func put(_ i: Item) -> String {
+        b.items.append(i)
+        return i.id
+      }
+      let rice = put(Item(kind: .food, name: "大米", unit: "克", size: 1000, price: 1000))
+      let vinegar = put(Item(kind: .food, name: "寿司醋", unit: "毫升", size: 500, price: 1000))
+      let ball = put(
+        Item(
+          kind: .food, name: "饭团", price: 0, parts: [rice, vinegar],
+          batches: [Batch(yield: 20, used: [rice: 500, vinegar: 50])]))
+      let sea = put(Item(kind: .food, name: "海苔", unit: "张", size: 10, price: 600))
+      for (n, price, retail) in [
+        ("肉松", 1400, 500), ("蟹柳", 900, 450), ("海草", 600, 400), ("鲱鱼籽", 2400, 650),
+        ("玉子烧", 800, 450),
+      ] {
+        let main = put(Item(kind: .food, name: n, unit: "克", size: 100, price: price))
+        b.items.append(
+          Item(
+            kind: .sushi, name: n + "寿司", price: retail, parts: [ball, sea, main],
+            batches: [Batch(yield: 10, used: [ball: 10, sea: 5, main: 100])]))
+      }
+      b.items += [
+        Item(kind: .pack, name: "盒子", price: 40),
+        Item(kind: .pack, name: "筷子", unit: "双", price: 10),
+        Item(kind: .pack, name: "竹签", unit: "根", price: 3, perGuest: 0),
+        Item(kind: .pack, name: "袋子", price: 8, perGuest: 0),
+      ]
+      return b
+    }
+  #endif
 }
 final class Journal {
   static let shared = Journal()
-  private let url = URL.documentsDirectory.appending(path: "journal.json")
+  // Keep the old prototype's journal.json untouched.
+  private let url: URL
   private(set) var book: Book
   private(set) var unreadable = false
-  init() {
+  init(directory: URL = .documentsDirectory) {
+    url = directory.appending(path: "ledger.json")
     if FileManager.default.fileExists(atPath: url.path) {
       do { book = try JSONDecoder().decode(Book.self, from: Data(contentsOf: url)) } catch {
         book = Book()
         unreadable = true
       }
     } else {
-      book = Book.sample()
+      book = Book.initial()
+      do {
+        try save(book)
+      } catch {
+        unreadable = true
+      }
     }
   }
   func restore(_ data: Data) throws {

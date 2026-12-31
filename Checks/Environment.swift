@@ -1,0 +1,27 @@
+let sandbox = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: sandbox) }
+let legacy = sandbox.appending(path: "journal.json")
+try Data("legacy".utf8).write(to: legacy)
+let first = Journal(directory: sandbox)
+assert(!first.unreadable && first.book.active == nil && first.book.shifts.isEmpty)
+#if DEBUG
+  assert(first.book.items.count == 18)
+  assert(first.book.items.filter { $0.kind == .sushi }.count == 5)
+#else
+  assert(first.book.items.isEmpty)
+#endif
+let restored = Journal(directory: sandbox)
+assert(first.book.items.map(\.id) == restored.book.items.map(\.id))
+var edited = first.book
+edited.items.append(Item(kind: .pack, name: "纸巾", price: 3))
+try first.save(edited)
+assert(Journal(directory: sandbox).book.items.last?.name == "纸巾")
+try first.save(Book())
+assert(Journal(directory: sandbox).book.items.isEmpty)
+let fresh = sandbox.appending(path: "reinstall")
+try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+assert(Journal(directory: fresh).book.items.count == restored.book.items.count)
+let untouched = try Data(contentsOf: legacy)
+assert(untouched == Data("legacy".utf8))
+print("通过：首次启动、持久化、清空、重装及旧数据隔离，初始条数", restored.book.items.count)

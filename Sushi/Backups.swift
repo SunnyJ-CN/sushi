@@ -1,7 +1,7 @@
 import UIKit
 
 class Backups: Page {
-  let folder = URL.documentsDirectory.appending(path: "Snapshots", directoryHint: .isDirectory)
+  let folder = URL.documentsDirectory.appending(path: "LedgerSnapshots", directoryHint: .isDirectory)
   func snapshot() throws {
     guard !Journal.shared.unreadable else { throw CocoaError(.fileReadCorruptFile) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
