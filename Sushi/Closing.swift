@@ -27,6 +27,13 @@ class Closing: Page {
     add(
       label("开摊与收摊时间", 18), begin, end,
       label("按口味盘点。报废和赠送自留都不算收入。已记折价自动带入，只需增加漏记的部分。现金和电子支付统一按售价计算。"))
+    for r in shift.restocks {
+      add(
+        label(
+          r.time.formatted(date: .omitted, time: .shortened) + " 补货  "
+            + shift.loads.compactMap { l in r.counts[l.id].map { l.name + " ×" + String($0) } }
+            .joined(separator: "、"), 14))
+    }
     for l in shift.loads {
       let t = shift.sheet[l.id] ?? Tally()
       let box = card(

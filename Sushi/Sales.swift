@@ -133,7 +133,13 @@ extension Stall {
     add(button("单品调价与余量") { prices.isHidden.toggle() }, prices)
     prices.isHidden = true
     if edit == nil {
-      add(button("收摊核对") { [unowned self] in closeShift(shift) })
+      add(
+        row(
+          button("中途补货") { [unowned self] in
+            let p = Refill()
+            p.shift = shift
+            push(p, "中途补货")
+          }, button("收摊核对") { [unowned self] in closeShift(shift) }))
       if !shift.sales.isEmpty {
         add(
           button("撤销上一单") { [unowned self] in

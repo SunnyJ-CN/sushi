@@ -50,7 +50,12 @@ struct Tally: Codable {
   var discounts: Counts = [:]
   var discounted: Int { discounts.values.reduce(0, +) }
 }
+struct Restock: Codable {
+  var time = Date()
+  var counts: Counts
+}
 struct Shift: Codable {
+  var restocks: [Restock] = []
   var id = UUID().uuidString
   var start = Date()
   var end: Date?
@@ -86,8 +91,7 @@ struct Shift: Codable {
   }
   var profit: Int? {
     if supplies.contains(where: { p in p.price == 0 && sales.contains { ($0.packs[p.id] ?? 0) > 0 }
-      })
-    {
+    }) {
       return nil
     }
     return foodCost.map { revenue - $0 - packCost }
