@@ -89,7 +89,20 @@ class Stall: Page {
     add(summary, preview)
     updatePreview()
     let supplies = book.items.filter { $0.kind == .pack }
-    add(label("每客耗材　" + supplies.map { $0.name + " ×\($0.perGuest)" }.joined(separator: "、"), 14))
+    add(label("每客默认耗材", 19))
+    for p in supplies {
+      add(
+        row(
+          label(p.name + "（" + p.unit + "）"),
+          step(p.perGuest) { [unowned self] n in
+            write { b in
+              if let j = b.items.firstIndex(where: { $0.id == p.id }) { b.items[j].perGuest = n }
+            }
+          }))
+    }
+    if supplies.contains(where: { $0.price == 0 }) {
+      add(label("请在耗材页设置价格。使用未定价耗材将无法估算毛利。", 14, coral))
+    }
     add(
       button("开始营业", true) { [unowned self] in
         var next = draft
@@ -97,7 +110,7 @@ class Stall: Page {
         guard !next.loads.isEmpty, start.date <= Date() else { return alert("请选择寿司并检查开始时间") }
         next.start = start.date
         next.place = place.entry
-        next.supplies = supplies
+        next.supplies = book.items.filter { $0.kind == .pack }
         for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
         if write({ $0.active = next }) {
           draft = Shift()
@@ -123,5 +136,5 @@ class Stall: Page {
       id: item.id, name: item.name, count: n, price: previous?.price ?? item.price,
       cost: book.cost(item.id))
   }
-  var editingSale:Int?
+  var editingSale: Int?
 }

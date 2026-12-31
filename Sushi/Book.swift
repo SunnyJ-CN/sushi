@@ -85,7 +85,14 @@ struct Shift: Codable {
     guard loads.allSatisfy({ $0.cost != nil }) else { return nil }
     return Int(loads.reduce(0.0) { $0 + Double($1.count) * ($1.cost ?? 0) }.rounded())
   }
-  var profit: Int? { foodCost.map { revenue - $0 - packCost } }
+  var profit: Int? {
+    if supplies.contains(where: { p in p.price == 0 && sales.contains { ($0.packs[p.id] ?? 0) > 0 }
+      })
+    {
+      return nil
+    }
+    return foodCost.map { revenue - $0 - packCost }
+  }
 }
 struct Book: Codable {
   var items: [Item] = []
@@ -102,6 +109,14 @@ struct Book: Codable {
       total += i.average(k) * c
     }
     return total
+  }
+  static func starter() -> Book {
+    Book(items: [
+      Item(kind: .pack, name: "盒子", price: 0),
+      Item(kind: .pack, name: "竹签", unit: "根", price: 0, perGuest: 0),
+      Item(kind: .pack, name: "筷子", unit: "双", price: 0),
+      Item(kind: .pack, name: "袋子", price: 0, perGuest: 0),
+    ])
   }
   static func sample() -> Book {
     var b = Book()
@@ -125,7 +140,9 @@ struct Book: Codable {
           batches: [Batch(yield: 10, used: [ball: 10, sea: 5, main: 100])]))
     }
     b.items += [
-      Item(kind: .pack, name: "餐盒", price: 40), Item(kind: .pack, name: "筷子", unit: "双", price: 10),
+      Item(kind: .pack, name: "盒子", price: 40), Item(kind: .pack, name: "筷子", unit: "双", price: 10),
+      Item(kind: .pack, name: "竹签", unit: "根", price: 3, perGuest: 0),
+      Item(kind: .pack, name: "袋子", price: 8, perGuest: 0),
     ]
     return b
   }
@@ -142,7 +159,7 @@ final class Journal {
         unreadable = true
       }
     } else {
-      book = Book()
+      book = Book.starter()
     }
   }
   func save(_ next: Book) throws {

@@ -54,11 +54,13 @@ class Catalog: Page {
           p.kind = kind
           push(p, "添加" + kind.rawValue)
         }), query, results)
-    if book.items.isEmpty {
+    if !book.items.contains(where: { $0.kind != .pack }) && kind != .pack {
       add(
         card(
-          label("从第一份配方开始", 19), label("建议先建食材，再搭配寿司。也可导入 4 款示例军舰及其食材和包装。"),
-          button("导入示例") { [unowned self] in if write({ $0 = Book.sample() }) { refresh() } }))
+          label("从第一份配方开始", 19), label("建议先建食材，再搭配寿司。也可导入 4 款示例军舰及其食材。"),
+          button("导入示例") { [unowned self] in
+            if write({ $0.items += Book.sample().items.filter { $0.kind != .pack } }) { refresh() }
+          }))
     }
     filter()
   }
@@ -110,7 +112,7 @@ class Editor: Page {
   override func drawPage() {
     add(name)
     if kind != .sushi {
-      let units = kind == .food ? ["克", "毫升", "张", "个", "份"] : ["个", "双", "张", "套"]
+      let units = kind == .food ? ["克", "毫升", "张", "个", "份"] : ["个", "双", "张", "套", "根"]
       let u = UISegmentedControl(items: units)
       u.selectedSegmentIndex = units.firstIndex(of: unit) ?? 0
       u.addAction(
