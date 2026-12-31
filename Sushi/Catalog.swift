@@ -75,7 +75,7 @@ class Catalog: Page {
     where i.kind == kind
       && (query.entry.isEmpty || i.name.localizedCaseInsensitiveContains(query.entry))
     {
-      let price = book.cost(i.id).map { String(format: "¥%.3f", $0 / 100) } ?? "待记录"
+      let price = book.cost(i.id).map { "¥" + yuan($0, precision: 3) } ?? "待记录"
       let info =
         kind == .sushi
         ? "售价 " + money(i.price) + "    成本 " + price
@@ -107,7 +107,7 @@ class Editor: Page {
       name.text = i.name
       unit = i.unit
       size.text = String(i.size)
-      price.text = String(Double(i.price) / 100)
+      price.text = yuan(Double(i.price))
       per = i.perGuest
       parts = i.parts
     } else if kind == .sushi {
@@ -192,7 +192,7 @@ class Detail: Page {
     add(
       card(
         label(i.name, 24),
-        label("单位成本  " + (book.cost(key).map { String(format: "¥%.4f", $0 / 100) } ?? "待记录")),
+        label("单位成本  " + (book.cost(key).map { "¥" + yuan($0, precision: 4) } ?? "待记录")),
         button("编辑资料") { [unowned self] in
           let p = Editor()
           p.original = i

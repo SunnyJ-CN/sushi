@@ -128,7 +128,7 @@ class Dashboard: Page {
         let n = value(r)
         let text =
           r.shifts.isEmpty
-          ? " " : n.map { metric == "报废" ? String($0) : decimal(Double($0) / 100) } ?? "?"
+          ? " " : n.map { metric == "报废" ? String($0) : yuan(Double($0)) } ?? "?"
         b.setTitle("\(index+1)\n" + text, for: .normal)
         b.titleLabel?.numberOfLines = 2
         b.titleLabel?.font = .systemFont(ofSize: 12, weight: .semibold)

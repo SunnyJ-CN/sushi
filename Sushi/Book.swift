@@ -1,7 +1,12 @@
 import Foundation
 
 typealias Counts = [String: Int]
-func money(_ x: Int) -> String { String(format: "¥%.2f", Double(x) / 100) }
+func yuan(_ cents: Double, precision: Int = 2) -> String {
+  (cents / 100).formatted(
+    .number.locale(Locale(identifier: "en_US_POSIX")).grouping(.never).precision(
+      .fractionLength(0...precision)))
+}
+func money(_ x: Int) -> String { "¥" + yuan(Double(x)) }
 func decimal(_ x: Double) -> String { String(format: "%.4g", x) }
 enum Kind: String, Codable {
   case sushi = "寿司"

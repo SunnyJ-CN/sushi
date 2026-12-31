@@ -62,10 +62,10 @@ extension Detail: PHPickerViewControllerDelegate {
       image.heightAnchor.constraint(equalToConstant: image.image == nil ? 0 : 116).isActive = true
       let title = art == .tray ? "军舰俯视图" : "手帐图标"
       let busy = Self.pending.contains(art.file(key))
-      let generate = button(busy ? "生成中…" : "生成 ¥0.10") { [unowned self] in
+      let generate = button(busy ? "生成中…" : "生成 ¥0.1") { [unowned self] in
         let token = Token.read()
         guard !token.isEmpty else { return alert("请先设置百炼北京地域密钥") }
-        alert("向百炼发送名称和配料生成" + title + "，约 0.10 元。成功后替换原图。") { [weak self] in
+        alert("向百炼发送名称和配料生成" + title + "，约 0.1 元。成功后替换原图。") { [weak self] in
           guard let self, Self.pending.insert(art.file(item.id)).inserted else { return }
           let names = item.parts.compactMap { self.book.item($0)?.name }
           self.refresh()
