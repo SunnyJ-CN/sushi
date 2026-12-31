@@ -130,3 +130,14 @@ assert(reopened.items[index].batches.first?.used == originalBatch.used)
 edits.items[index].batches[1].enabled = false
 assert(edits.cost(revised.id) == nil)
 print("通过：修改配方后的存取、旧记录保留与缺样本成本")
+
+var deleted = b
+deleted.shifts = [copy]
+let removed = deleted.item(sushi[0].parts.last!)!
+deleted.deleteItem(removed)
+assert(deleted.item(removed.id) == nil && deleted.historicalItem(removed.id)?.name == removed.name)
+assert(deleted.cost(a) == nil && deleted.cost(c) == 150)
+deleted.deleteItem(sushi[0])
+deleted.deleteItem(packs[0])
+assert(deleted.items.count == b.items.count-3 && deleted.shifts[0].profit == 13800)
+print("通过：调试档案删除、关联配方与历史营业快照")

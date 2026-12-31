@@ -111,13 +111,38 @@ struct Book: Codable {
   var shifts: [Shift] = []
   var active: Shift?
   func item(_ id: String) -> Item? { items.first { $0.id == id } }
+  #if DEBUG
+    private(set) var pastIngredients: [String: Item]?
+    mutating func deleteItem(_ entry: Item) {
+      items.removeAll { $0.id == entry.id }
+      if entry.kind == .food {
+        for i in items.indices { items[i].parts.removeAll { $0 == entry.id } }
+        if items.contains(where: { $0.batches.contains { $0.used[entry.id] != nil } }) {
+          var history = pastIngredients ?? [:]
+          history[entry.id] = Item(
+            id: entry.id, kind: .food, name: entry.name, unit: entry.unit, price: 0)
+          pastIngredients = history
+        }
+      }
+    }
+  #endif
+  func historicalItem(_ id: String) -> Item? {
+    #if DEBUG
+      return item(id) ?? pastIngredients?[id]
+    #else
+      return item(id)
+    #endif
+  }
   func portionCost(_ part: String, in item: Item, seen: Set<String> = []) -> Double? {
     guard item.production > 0, item.parts.contains(part) else { return nil }
     return cost(part, seen: seen.union([item.id])).map { $0 * item.average(part) }
   }
   func cost(_ id: String, seen: Set<String> = []) -> Double? {
     guard let i = item(id), !seen.contains(id) else { return nil }
-    if i.parts.isEmpty { return i.kind == .sushi ? nil : Double(i.price) / i.size }
+    if i.parts.isEmpty {
+      return i.kind == .sushi || (i.price == 0 && !i.batches.isEmpty)
+        ? nil : Double(i.price) / i.size
+    }
     guard i.production > 0 else { return nil }
     var total = 0.0
     for k in i.parts {

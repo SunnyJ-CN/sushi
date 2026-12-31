@@ -19,9 +19,10 @@ class Production: Page {
     let count = field("本批产出" + item.unit, old.map { String($0.yield) } ?? "", numeric: true)
     add(date, count, label("整批消耗", 20))
     var inputs = [String: UITextField]()
-    let ingredients = old.map { item.matchesRecipe($0) ? item.parts : $0.used.keys.sorted() } ?? item.parts
+    let ingredients =
+      old.map { item.matchesRecipe($0) ? item.parts : $0.used.keys.sorted() } ?? item.parts
     for id in ingredients {
-      guard let part = book.item(id) else { continue }
+      guard let part = book.historicalItem(id) else { continue }
       let isBall =
         item.kind == .sushi && ["饭团", "米饭"].contains(part.name) && ["份", "个"].contains(part.unit)
       let f = field(

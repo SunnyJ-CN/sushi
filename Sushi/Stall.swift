@@ -57,7 +57,8 @@ class Stall: Page, UIScrollViewDelegate {
       start.date = Date()
     }
     let items = book.items.filter { $0.kind == .sushi }
-    guard !items.isEmpty else { return add(card(label("先去寿司页添加口味，或导入示例。", 19))) }
+    draft.loads.removeAll { line in !items.contains { $0.id == line.id } }
+    guard !items.isEmpty else { return add(card(label("先去寿司页添加口味。", 19))) }
     add(
       card(
         place, start,

@@ -61,7 +61,18 @@ final class Detail: Page {
         self?.push(editor, "编辑" + item.kind.rawValue)
       })
     edit.accessibilityLabel = "编辑" + item.name
-    navigationItem.rightBarButtonItem = edit
+    #if DEBUG
+      let remove = UIBarButtonItem(
+        image: UIImage(systemName: "trash"),
+        primaryAction: UIAction { [weak self] _ in
+          self?.confirmDeletion(item)
+        })
+      remove.accessibilityLabel = "删除" + item.name
+      remove.tintColor = coral
+      navigationItem.rightBarButtonItems = [edit, remove]
+    #else
+      navigationItem.rightBarButtonItem = edit
+    #endif
 
     let cost = book.cost(item.id)
     add(summary(item, cost: cost))
@@ -72,6 +83,24 @@ final class Detail: Page {
       history(item)
     }
   }
+
+  #if DEBUG
+    private func confirmDeletion(_ item: Item) {
+      let affected = book.items.filter { $0.parts.contains(item.id) }.map(\.name)
+      let note =
+        affected.isEmpty
+        ? "已记录的营业数据会保留。" : "也会从以下配方移除该食材，原制作记录保留。\n" + affected.joined(separator: "、")
+      let dialog = UIAlertController(
+        title: "删除「" + item.name + "」？", message: note, preferredStyle: .alert)
+      dialog.addAction(UIAlertAction(title: "取消", style: .cancel))
+      dialog.addAction(
+        UIAlertAction(title: "删除", style: .destructive) { [weak self] _ in
+          guard let self else { return }
+          if self.write({ $0.deleteItem(item) }) { self.back() }
+        })
+      present(dialog, animated: true)
+    }
+  #endif
 
   private func amount(_ cents: Double?) -> String {
     cents.map { "¥" + yuan($0, precision: 4) } ?? "待记录"
@@ -162,7 +191,7 @@ final class Detail: Page {
       let matches = item.matchesRecipe(sample)
       let ids = matches ? item.parts : sample.used.keys.sorted()
       let text = ids.compactMap { id in
-        book.item(id).map { $0.name + " " + decimal(sample.used[id] ?? 0) + $0.unit }
+        book.historicalItem(id).map { $0.name + " " + decimal(sample.used[id] ?? 0) + $0.unit }
       }.joined(separator: "　")
       let date = sample.date.formatted(.dateTime.year().month(.twoDigits).day().hour().minute())
       let status = !matches ? "旧配方" : sample.enabled ? "" : "已排除"
@@ -192,6 +221,22 @@ final class Detail: Page {
             }
           })
       }
+      #if DEBUG
+        actions.append(
+          UIAction(title: "删除记录", image: UIImage(systemName: "trash"), attributes: .destructive) {
+            [weak self] _ in
+            self?.alert("删除这条制作记录并重新计算成本？") { [weak self] in
+              guard let self else { return }
+              if self.write({ db in
+                if let k = db.items.firstIndex(where: { $0.id == item.id }) {
+                  db.items[k].batches.remove(at: index)
+                }
+              }) {
+                self.refresh()
+              }
+            }
+          })
+      #endif
       options.menu = UIMenu(children: actions)
       options.showsMenuAsPrimaryAction = true
       let heading = row(
