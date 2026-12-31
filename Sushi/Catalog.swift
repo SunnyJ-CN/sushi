@@ -185,6 +185,7 @@ class Detail: Page {
           push(p, "编辑")
         }))
     if !i.parts.isEmpty {
+      batches(i)
       add(label("累计制作 \(i.production) \(i.unit)", 19))
       for id in i.parts {
         if let part = book.item(id) {
