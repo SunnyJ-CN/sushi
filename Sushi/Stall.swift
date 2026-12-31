@@ -30,9 +30,6 @@ class Stall: Page, UIScrollViewDelegate {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close,
       primaryAction: UIAction { [weak self] _ in
-        #if !DEBUG
-          self?.stopLocating()
-        #endif
         self?.navigationController?.dismiss(animated: true)
       })
   }
@@ -43,13 +40,21 @@ class Stall: Page, UIScrollViewDelegate {
     super.viewDidLayoutSubviews()
     scrollViewDidScroll(scroll)
   }
+  weak var openingLabel: UILabel?
+  func locating(_ id: String) -> Bool {
+    #if DEBUG
+      return false
+    #else
+      return locationRequests[id] != nil
+    #endif
+  }
   var draft = Shift()
   #if DEBUG
     let place = field("地点，如河畔夜市")
     let start = UIDatePicker()
     var initialized = false
   #else
-    var locationRequest: OpeningLocation?
+    var locationRequests = [String: OpeningLocation]()
   #endif
   override func drawPage() {
     if let shift = book.active {
@@ -141,11 +146,7 @@ class Stall: Page, UIScrollViewDelegate {
         #endif
         next.supplies = book.items.filter { $0.kind == .pack }
         for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
-        #if DEBUG
-          self.openStall(next)
-        #else
-          self.locate(next)
-        #endif
+        self.openStall(next)
       })
   }
   func openStall(_ next: Shift) {
@@ -161,6 +162,10 @@ class Stall: Page, UIScrollViewDelegate {
       #endif
       refresh()
       scroll.contentOffset = .zero
+      #if !DEBUG
+        let id = next.id
+        DispatchQueue.main.async { [weak self] in self?.locate(id) }
+      #endif
     }
   }
   let summary = label("", 20)

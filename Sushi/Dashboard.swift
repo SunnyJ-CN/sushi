@@ -4,7 +4,7 @@ class Dashboard: Page {
   let cal = Calendar.current
   var day = Date(), span = 7
   var region = "全部地点", metric = "营业额", order = "销量", period = "当天"
-  var source: [Shift] { book.shifts.filter { region == "全部地点" || $0.place == region } }
+  var source: [Shift] { book.shifts.filter { region == "全部地点" || $0.venue == region } }
   func date(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: day) ?? day }
   func daily(_ d: Date) -> Report { Report(source.filter { cal.isDate($0.start, inSameDayAs: d) }) }
   func value(_ r: Report) -> Int? {
@@ -12,7 +12,7 @@ class Dashboard: Page {
   }
   func display(_ n: Int?) -> String { n.map { metric == "未售" ? "\($0)个" : money($0) } ?? "缺成本" }
   override func drawPage() {
-    let places = Set(book.shifts.map(\.place)).subtracting([""])
+    let places = Set(book.shifts.map(\.venue)).subtracting([""])
     let filter = button(region) {}
     filter.menu = UIMenu(
       children: (["全部地点"] + places.sorted()).map { place in
@@ -77,7 +77,7 @@ class Dashboard: Page {
     for s in d.shifts {
       let caption =
         s.start.formatted(date: .omitted, time: .shortened) + " – "
-        + (s.end?.formatted(date: .omitted, time: .shortened) ?? "") + "   " + s.place + " "
+        + (s.end?.formatted(date: .omitted, time: .shortened) ?? "") + "   " + s.venue + " "
         + s.weather
       add(
         card(

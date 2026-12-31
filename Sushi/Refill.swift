@@ -12,7 +12,7 @@ class Refill: Page {
       button("确认补货", true) { [unowned self] in
         let counts = extra.filter { $0.value > 0 }
         guard !counts.isEmpty else { return alert("请先增加数量") }
-        var next = shift
+        guard var next = book.active, next.id == shift.id else { return }
         for index in next.loads.indices {
           let id = next.loads[index].id
           next.loads[index].count += counts[id] ?? 0

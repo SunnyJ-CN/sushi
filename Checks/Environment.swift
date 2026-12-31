@@ -53,3 +53,32 @@ var testShift = Shift()
   assert(location?.start == testShift.start)
   print("通过：正式场次的定位坐标、精度、地名和时间持久化")
 #endif
+
+#if !DEBUG
+  let fix = Shift.Position(latitude: 31.25, longitude: 121.5, accuracy: 12)
+  let market = Shift.venueName(city: "上海市", district: "虹口区", street: "测试路",
+    number: "8号", point: "河畔夜市", name: "测试路8号")
+  assert(market == "虹口区 · 河畔夜市")
+  assert(Shift.venueName(city: "上海市", district: "虹口区", street: "测试路",
+    number: "8号", point: nil, name: fix.coordinates) == "虹口区 · 测试路8号")
+  assert(Shift.venueName(city: nil, district: nil, street: nil, number: nil, point: nil,
+    name: fix.coordinates) == nil)
+  var ledger = Book(active: Shift())
+  let id = ledger.active!.id
+  ledger.active?.record(Sale(), editing: nil)
+  let checkout = ledger.active!
+  assert(ledger.setLocation(for: id, position: fix, place: market))
+  assert(ledger.active?.guests == 1)
+  ledger.archive(checkout)
+  assert(ledger.shifts.first?.venue == market)
+  ledger.active = Shift()
+  let newID = ledger.active?.id
+  assert(ledger.setLocation(for: id, position: fix, place: "河畔夜市东门"))
+  assert(ledger.shifts.first?.venue == "河畔夜市东门")
+  assert(ledger.active?.id == newID && ledger.active?.position == nil)
+  assert(!ledger.setLocation(for: "unknown", position: fix, place: market))
+  ledger.active?.position = fix
+  ledger.active?.place = fix.coordinates
+  assert(ledger.active?.venue == "地点待解析")
+  print("通过：地名与街道回退、旧坐标隐藏、定位回写保留订单、跨场次隔离")
+#endif

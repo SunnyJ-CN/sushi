@@ -147,6 +147,37 @@ struct Shift: Codable {
     let accuracy: Double
     var coordinates: String { String(format: "%.5f, %.5f", latitude, longitude) }
   }
+  static func venueName(
+    city: String?, district: String?, street: String?, number: String?,
+    point: String?, name: String?
+  ) -> String? {
+    func clean(_ value: String?) -> String? {
+      guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+        text.contains(where: { $0.isLetter })
+      else { return nil }
+      return text
+    }
+    let road = clean(street).map { street in
+      guard let number, !street.hasSuffix(number) else { return street }
+      return street + number
+    }
+    let area = clean(district) ?? clean(city)
+    let specific = clean(name).flatMap { $0 == area || $0 == city || $0 == street ? nil : $0 }
+    let detail = clean(point) ?? specific ?? road ?? clean(name)
+    guard let detail else { return area }
+    guard let area, !detail.contains(area), !area.contains(detail) else { return detail }
+    return area + " · " + detail
+  }
+  var venue: String {
+    if place.isEmpty || place == position?.coordinates {
+      return position == nil ? "未定位" : "地点待解析"
+    }
+    return place
+  }
+  func openingInfo(pending: Bool = false) -> String {
+    let time = start.formatted(date: .omitted, time: .shortened) + " 开摊"
+    return time + "  ·  " + (pending ? "正在获取地点…" : venue)
+  }
   var position: Position?
   var place = ""
   var weather = ""
@@ -227,6 +258,35 @@ struct Book: Codable {
   var items: [Item] = []
   var shifts: [Shift] = []
   var active: Shift?
+  // A location lookup may finish after checkout, or after the next shift opened.
+  mutating func setLocation(for id: String, position: Shift.Position, place: String?) -> Bool {
+    if active?.id == id {
+      active?.position = position
+      active?.place = place ?? ""
+    } else if let index = shifts.firstIndex(where: { $0.id == id }) {
+      shifts[index].position = position
+      shifts[index].place = place ?? ""
+    } else {
+      return false
+    }
+    return true
+  }
+
+  mutating func archive(_ shift: Shift) {
+    var closing = shift
+    let index = shifts.firstIndex(where: { $0.id == shift.id })
+    if let latest = index.map({ shifts[$0] }) ?? active, latest.id == shift.id {
+      closing.position = latest.position
+      closing.place = latest.place
+    }
+    if let index {
+      shifts[index] = closing
+    } else if active?.id == shift.id {
+      shifts.append(closing)
+      active = nil
+    }
+  }
+
   func item(_ id: String) -> Item? { items.first { $0.id == id } }
   #if DEBUG
     private(set) var pastIngredients: [String: Item]?

@@ -25,8 +25,8 @@ extension Stall {
     stats.distribution = .fillProportionally
     stats.spacing = 20
     let info = label(
-      [shift.place, shift.start.formatted(date: .omitted, time: .shortened) + " 开摊"]
-        .filter { !$0.isEmpty }.joined(separator: "  ·  "), 12, green.withAlphaComponent(0.7))
+      shift.openingInfo(pending: locating(shift.id)), 12, green.withAlphaComponent(0.7))
+    openingLabel = info
     info.numberOfLines = 1
     add(card(stats, info))
 
@@ -44,9 +44,8 @@ extension Stall {
 
     let submit = button("", true) { [weak self] in
       guard let self, let order = pendingOrder else { return }
-      var next = shift
-      next.record(order, editing: nil)
-      if write({ $0.active = next }) {
+      guard book.active?.id == shift.id else { return }
+      if write({ $0.active?.record(order, editing: nil) }) {
         pendingOrder = nil
         refresh()
         scroll.contentOffset = .zero
@@ -120,7 +119,7 @@ extension Stall {
     }
   }
 
-  private func configureActions(_ shift: Shift, loads: [Load]) {
+  func configureActions(_ shift: Shift, loads: [Load]) {
     let adjust = UIAction(title: "本单调价", image: UIImage(systemName: "tag")) { [weak self] _ in
       guard let self, let order = pendingOrder else { return }
       let page = OrderPrices()
@@ -129,7 +128,7 @@ extension Stall {
       page.apply = { [weak self] in self?.pendingOrder?.prices = $0 }
       push(page, "本单调价")
     }
-    let actions = [
+    var actions = [
       adjust,
       UIAction(title: "中途补货", image: UIImage(systemName: "shippingbox")) {
         [weak self] _ in
@@ -138,6 +137,16 @@ extension Stall {
         self?.push(p, "中途补货")
       },
     ]
+    #if !DEBUG
+      if !locating(shift.id),
+        shift.place.isEmpty || shift.place == shift.position?.coordinates || shift.place == "未定位"
+      {
+        actions.append(
+          UIAction(title: "重试获取地点", image: UIImage(systemName: "location")) {
+            [weak self] _ in self?.locate(shift.id)
+          })
+      }
+    #endif
     let more = UIBarButtonItem(
       image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: actions))
     more.accessibilityLabel = "更多"
@@ -681,8 +690,9 @@ private final class ReceiptEditor: EditingPage {
       guard let cents = Sale.parseTotal(amount.entry) else { return alert("请填写非负金额，最多两位小数") }
       revised.manualTotal = cents
     }
-    var next = shift
-    next.record(revised, editing: index)
-    if write({ $0.active = next }) { back() }
+    guard book.active?.id == shift.id, book.active?.sales == shift.sales else {
+      return alert("流水已变更，请返回后重试")
+    }
+    if write({ $0.active?.record(revised, editing: index) }) { back() }
   }
 }

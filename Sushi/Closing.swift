@@ -2,6 +2,7 @@ import UIKit
 
 final class Closing: Page {
   var shift = Shift()
+  let venueLabel = label("", 14)
   private var historical = false
   #if DEBUG
     private let begin = UIDatePicker()
@@ -55,7 +56,8 @@ final class Closing: Page {
     if !historical {
       add(label("未售寿司不计收入，食材成本已全部计入。", 13))
     }
-    if !shift.place.isEmpty { add(label(shift.place, 14)) }
+    venueLabel.text = shift.venue
+    add(venueLabel)
     #if DEBUG
       add(card(row(label("开摊"), begin), row(label("收摊"), end)))
     #else
@@ -107,14 +109,7 @@ final class Closing: Page {
       if !historical { shift.end = Date() }
     #endif
     if let error = shift.problem { return alert(error) }
-    if write({ b in
-      if let index = b.shifts.firstIndex(where: { $0.id == shift.id }) {
-        b.shifts[index] = shift
-      } else {
-        b.shifts.append(shift)
-        b.active = nil
-      }
-    }) {
+    if write({ $0.archive(shift) }) {
       if let nav = navigationController, nav.viewControllers.first is Stall {
         nav.dismiss(animated: true) {
           nav.popToRootViewController(animated: false)
