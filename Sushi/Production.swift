@@ -1,31 +1,6 @@
 import UIKit
 
 extension Detail {
-  func batches(_ i: Item) {
-    add(button("＋ 记一批", true) { [unowned self] in editBatch(i, nil) })
-    for index in i.batches.indices.reversed() {
-      let b = i.batches[index]
-      let text = b.used.keys.sorted().compactMap { key in
-        book.item(key).map { $0.name + " " + decimal(b.used[key] ?? 0) + $0.unit }
-      }.joined(separator: "　")
-      add(
-        card(
-          label(
-            b.date.formatted(date: .abbreviated, time: .omitted) + "   " + String(b.yield) + i.unit,
-            17), label(text),
-          row(
-            button("修正") { [unowned self] in editBatch(i, index) },
-            button(b.enabled ? "排除样本" : "恢复样本") { [unowned self] in
-              if write({ db in
-                if let k = db.items.firstIndex(where: { $0.id == key }) {
-                  db.items[k].batches[index].enabled.toggle()
-                }
-              }) {
-                refresh()
-              }
-            })))
-    }
-  }
   func editBatch(_ item: Item, _ index: Int?) {
     let p = Production()
     p.key = item.id

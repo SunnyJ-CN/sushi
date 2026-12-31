@@ -240,30 +240,3 @@ class Editor: Page {
     }
   }
 }
-class Detail: Page {
-  var key = ""
-  override func drawPage() {
-    guard let i = book.item(key) else { return }
-    title = i.name
-    add(
-      card(
-        label(i.name, 24),
-        label("单位成本  " + (book.cost(key).map { "¥" + yuan($0, precision: 4) } ?? "待记录")),
-        button("编辑资料") { [unowned self] in
-          let p = Editor()
-          p.original = i
-          p.kind = i.kind
-          push(p, "编辑")
-        }))
-    if i.kind == .pack && i.price == 0 { add(label("还未填写价格。在编辑资料中填入整包价格与件数。", 14, coral)) }
-    if !i.parts.isEmpty {
-      batches(i)
-      add(label("累计制作 \(i.production) \(i.unit)", 19))
-      for id in i.parts {
-        if let part = book.item(id) {
-          add(label(part.name + "    " + decimal(i.average(id)) + " " + part.unit + " / " + i.unit))
-        }
-      }
-    }
-  }
-}
