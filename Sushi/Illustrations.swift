@@ -2,9 +2,13 @@ import PhotosUI
 import UIKit
 
 func thumbnail(_ item: Item) -> UIView {
-  if let image = (item.kind == .sushi ? Artwork.sticker : Artwork.ingredient).image(
-    item.id, name: item.name)
-  {
+  let icon: UIImage?
+  if item.kind == .pack {
+    icon = Artwork.supplyName(item.name).flatMap { UIImage(named: $0) }
+  } else {
+    icon = (item.kind == .sushi ? Artwork.sticker : Artwork.ingredient).image(item.id, name: item.name)
+  }
+  if let image = icon {
     let v = UIImageView(image: image)
     v.contentMode = .scaleAspectFit
     NSLayoutConstraint.activate([

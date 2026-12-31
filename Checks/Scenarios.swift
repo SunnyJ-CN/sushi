@@ -106,3 +106,10 @@ assert(money(0) == "¥0" && money(500) == "¥5" && money(550) == "¥5.5")
 assert(money(505) == "¥5.05" && money(-150) == "¥-1.5" && money(1234567) == "¥12345.67")
 assert(yuan(3.50, precision: 4) == "0.035" && yuan(1.25, precision: 4) == "0.0125")
 print("通过：价格省略末尾零并保留有效小数")
+
+let supplyIcons = Set(packs.compactMap { Artwork.supplyName($0.name) })
+assert(supplyIcons.count == 4)
+for name in supplyIcons {
+  assert(FileManager.default.fileExists(atPath: "Sushi/Assets.xcassets/"+name+".imageset/"+name+".png"))
+}
+print("通过：四种预置耗材分别匹配独立的离线图标")

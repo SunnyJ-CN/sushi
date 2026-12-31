@@ -233,7 +233,7 @@ class Detail: Page {
     title = i.name
     add(
       card(
-        label(i.name, 24),
+        i.kind == .pack ? row(thumbnail(i), label(i.name, 24)) : label(i.name, 24),
         label("单位成本  " + (book.cost(key).map { "¥" + yuan($0, precision: 4) } ?? "待记录")),
         button("编辑资料") { [unowned self] in
           let p = Editor()
