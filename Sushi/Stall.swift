@@ -1,0 +1,127 @@
+import UIKit
+
+func priceBar(_ value: Int, change: @escaping (Int) -> Void) -> UIView {
+  let display = label(money(value), 18, coral)
+  var current = value
+  func bump(_ v: Int) -> UIButton {
+    button(v > 0 ? "+\(decimal(Double(v)/100))" : "−\(decimal(Double(-v)/100))") {
+      current = max(0, current + v)
+      display.text = money(current)
+      change(current)
+    }
+  }
+  let bar = row(bump(-100), bump(-50), bump(50), bump(100))
+  bar.distribution = .fillEqually
+  return card(display, bar)
+}
+func choice(_ values: [String], selected: String, change: @escaping (String) -> Void)
+  -> UISegmentedControl
+{
+  let s = UISegmentedControl(items: values)
+  s.selectedSegmentIndex = values.firstIndex(of: selected) ?? 0
+  s.addAction(
+    UIAction { [weak s] _ in change(values[s?.selectedSegmentIndex ?? 0]) }, for: .valueChanged)
+  return s
+}
+class Stall: Page {
+  var draft = Shift()
+  let place = field("地点，如河畔夜市")
+  let start = UIDatePicker()
+  var initialized = false
+  override func drawPage() {
+    if let shift = book.active {
+      tabBarItem.title = "回到摊位"
+      navigationController?.tabBarItem.title = "回到摊位"
+      title = "营业中"
+      run(shift)
+      return
+    }
+    navigationController?.tabBarItem.title = "开始出摊"
+    title = "开始出摊"
+    if !initialized {
+      initialized = true
+      place.text = book.shifts.last?.place
+      start.date = Date()
+    }
+    let items = book.items.filter { $0.kind == .sushi }
+    guard !items.isEmpty else { return add(card(label("先去寿司页添加口味，或导入示例。", 19))) }
+    add(
+      card(
+        place, start,
+        choice(["天气", "晴", "阴", "雨", "雪"], selected: draft.weather) { [unowned self] in
+          draft.weather = $0 == "天气" ? "" : $0
+        }))
+    if let previous = book.shifts.last {
+      add(
+        button("沿用上次清单") { [unowned self] in
+          draft.loads = previous.loads.compactMap { l in book.item(l.id).map { load($0, l.count) } }
+          refresh()
+        })
+    }
+    add(label("按点选顺序摆入木盒", 20))
+    for item in items {
+      if let k = draft.loads.firstIndex(where: { $0.id == item.id }) {
+        let l = draft.loads[k]
+        let amount = step(l.count) { [unowned self] n in
+          draft.loads[k].count = n
+          updatePreview()
+        }
+        add(
+          card(
+            row(label(l.name, 17), amount),
+            row(
+              button("＋10") { [unowned self] in
+                draft.loads[k].count += 10
+                refresh()
+              },
+              button("移出") { [unowned self] in
+                draft.loads.remove(at: k)
+                refresh()
+              }), priceBar(l.price) { [unowned self] in draft.loads[k].price = $0 }))
+      } else {
+        add(
+          button("＋  " + item.name + "     " + money(load(item, 10).price)) { [unowned self] in
+            draft.loads.append(load(item, 10))
+            refresh()
+          })
+      }
+    }
+    add(summary, preview)
+    updatePreview()
+    let supplies = book.items.filter { $0.kind == .pack }
+    add(label("每客耗材　" + supplies.map { $0.name + " ×\($0.perGuest)" }.joined(separator: "、"), 14))
+    add(
+      button("开始营业", true) { [unowned self] in
+        var next = draft
+        next.loads.removeAll { $0.count <= 0 }
+        guard !next.loads.isEmpty, start.date <= Date() else { return alert("请选择寿司并检查开始时间") }
+        next.start = start.date
+        next.place = place.entry
+        next.supplies = supplies
+        for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
+        if write({ $0.active = next }) {
+          draft = Shift()
+          initialized = false
+          refresh()
+          scroll.contentOffset = .zero
+        }
+      })
+  }
+  let summary = label("", 20)
+  let preview = Tray([])
+  func updatePreview() {
+    preview.loads = draft.loads
+    preview.invalidateIntrinsicContentSize()
+    preview.setNeedsDisplay()
+    summary.text = "今日木盒    \(preview.total) 个"
+  }
+  func load(_ item: Item, _ n: Int) -> Load {
+    let previous = book.shifts.sorted { $0.start > $1.start }.lazy.compactMap {
+      $0.loads.first { $0.id == item.id }
+    }.first
+    return Load(
+      id: item.id, name: item.name, count: n, price: previous?.price ?? item.price,
+      cost: book.cost(item.id))
+  }
+  func run(_ shift: Shift) { add(label("已开摊 " + shift.place)) }
+}
