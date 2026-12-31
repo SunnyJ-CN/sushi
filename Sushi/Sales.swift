@@ -186,3 +186,202 @@ private final class OrderPrices: Page {
       })
   }
 }
+
+// MARK: - 本单耗材
+
+// Keep the chevrons small, but give each half of the counter a full-height tap target.
+private func counter(_ item: Item, value: Int, change: @escaping (Int) -> Void) -> UIView {
+  let name = label(item.name, 10)
+  let number = label(String(value), 13)
+  number.font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+  for text in [name, number] {
+    text.numberOfLines = 1
+    text.textAlignment = .center
+    text.adjustsFontSizeToFitWidth = true
+    text.minimumScaleFactor = 0.7
+    text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+  }
+  let center = UIStackView(arrangedSubviews: [name, number])
+  center.axis = .vertical
+  center.isUserInteractionEnabled = false
+  center.translatesAutoresizingMaskIntoConstraints = false
+  var current = value
+  func arrow(_ delta: Int) -> UIButton {
+    let b = UIButton(type: .system)
+    let icon = UIImage(
+      systemName: delta < 0 ? "chevron.left" : "chevron.right",
+      withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
+    b.setImage(icon, for: .normal)
+    b.contentHorizontalAlignment = delta < 0 ? .leading : .trailing
+    b.accessibilityLabel = (delta < 0 ? "减少" : "增加") + item.name
+    b.addAction(
+      UIAction { _ in
+        current = max(0, current + delta)
+        number.text = String(current)
+        change(current)
+      }, for: .touchUpInside)
+    return b
+  }
+  let controls = row(arrow(-1), arrow(1))
+  controls.alignment = .fill
+  controls.spacing = 0
+  controls.distribution = .fillEqually
+  controls.addSubview(center)
+  NSLayoutConstraint.activate([
+    center.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
+    center.leadingAnchor.constraint(equalTo: controls.leadingAnchor, constant: 11),
+    center.trailingAnchor.constraint(equalTo: controls.trailingAnchor, constant: -11),
+  ])
+  return controls
+}
+
+private func supplyStrip(_ supplies: [Item], packs: Counts, change: @escaping (String, Int) -> Void)
+  -> UIView
+{
+  let scroll = UIScrollView()
+  scroll.showsHorizontalScrollIndicator = false
+  scroll.delaysContentTouches = false
+  let items = UIStackView()
+  items.spacing = 12
+  items.distribution = .fillEqually
+  for item in supplies {
+    items.addArrangedSubview(
+      counter(item, value: packs[item.id, default: 0]) { change(item.id, $0) })
+  }
+  items.translatesAutoresizingMaskIntoConstraints = false
+  scroll.addSubview(items)
+  let guide = scroll.contentLayoutGuide
+  let fit = items.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+  fit.priority = .defaultHigh
+  NSLayoutConstraint.activate([
+    scroll.heightAnchor.constraint(equalToConstant: 44),
+    items.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+    items.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+    items.topAnchor.constraint(equalTo: guide.topAnchor),
+    items.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+    items.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+    items.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(supplies.count * 74 - 12)),
+    fit,
+  ])
+  return scroll
+}
+
+// MARK: - 本场流水
+
+// Truncate only between flavors, so a sticker never loses its quantity.
+private final class FlavorLine: UILabel {
+  var groups: [NSAttributedString] = []
+  private var lastWidth: CGFloat = -1
+
+  override func layoutSubviews() {
+    if bounds.width != lastWidth {
+      lastWidth = bounds.width
+      let line = NSMutableAttributedString()
+      let dots = NSAttributedString(string: "…", attributes: [.font: font!])
+      var width: CGFloat = 0
+      for (index, group) in groups.enumerated() {
+        let reserve = index == groups.count - 1 ? 0 : ceil(dots.size().width)
+        width += ceil(group.size().width)
+        if width + reserve > bounds.width {
+          line.append(dots)
+          break
+        }
+        line.append(group)
+      }
+      attributedText = line
+    }
+    super.layoutSubviews()
+  }
+}
+
+private final class Receipt: UIControl {
+  override var isHighlighted: Bool {
+    didSet { backgroundColor = isHighlighted ? green.withAlphaComponent(0.06) : .clear }
+  }
+
+  init(
+    sale: Sale, time: String, loads: [Load], pictures: [String: UIImage], edit: @escaping () -> Void
+  ) {
+    super.init(frame: .zero)
+    let clock = label(time, 13, green.withAlphaComponent(0.75))
+    clock.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+    let pending = sale.pieces.isEmpty
+    let amount = label(
+      pending ? "—" : money(sale.total), 16, pending ? green.withAlphaComponent(0.5) : green)
+    amount.font = .monospacedDigitSystemFont(ofSize: 16, weight: .bold)
+    let count = label(pending ? "待补口味" : "\(sale.quantity) 个", 12, pending ? coral : green)
+    let flavors = FlavorLine()
+    flavors.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+    flavors.textColor = green
+    flavors.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
+    flavors.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    var names: [String] = []
+    for load in loads {
+      guard let n = sale.pieces[load.id], n > 0 else { continue }
+      names.append("\(load.name) \(n) 个")
+      let group = NSMutableAttributedString()
+      if let image = pictures[load.id] {
+        let sticker = NSTextAttachment()
+        sticker.image = image
+        sticker.bounds = CGRect(x: 0, y: -8, width: 28, height: 28)
+        group.append(NSAttributedString(attachment: sticker))
+      } else {
+        group.append(NSAttributedString(string: load.name, attributes: [.font: flavors.font!]))
+      }
+      group.append(NSAttributedString(string: "×\(n)  ", attributes: [.font: flavors.font!]))
+      flavors.groups.append(group)
+    }
+    for field in [clock, count, amount] {
+      field.numberOfLines = 1
+      field.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+    let content = row(clock, count, flavors, amount)
+    content.isUserInteractionEnabled = false
+    content.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(content)
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: 52),
+      content.leadingAnchor.constraint(equalTo: leadingAnchor),
+      content.trailingAnchor.constraint(equalTo: trailingAnchor),
+      content.centerYAnchor.constraint(equalTo: centerYAnchor),
+      flavors.heightAnchor.constraint(equalToConstant: 36),
+    ])
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+    accessibilityLabel =
+      ([time, count.text ?? ""] + names + [pending ? "金额待补" : money(sale.total)]).joined(
+        separator: "，")
+    accessibilityHint = "修改这笔流水"
+    addAction(UIAction { _ in edit() }, for: .touchUpInside)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+}
+
+private func ledger(_ shift: Shift, edit: @escaping (Int) -> Void) -> UIView {
+  let sheet = card()
+  sheet.spacing = 0
+  sheet.layoutMargins = UIEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
+  let clock = DateFormatter()
+  clock.locale = Locale(identifier: "en_US_POSIX")
+  clock.dateFormat = "HH:mm"
+  var pictures: [String: UIImage] = [:]
+  for load in shift.loads {
+    let original = Artwork.sticker.image(load.id, name: load.name)
+    pictures[load.id] = original?.preparingThumbnail(of: CGSize(width: 84, height: 84)) ?? original
+  }
+  for index in shift.sales.indices.reversed() {
+    if index != shift.sales.count - 1 {
+      let rule = UIView()
+      rule.backgroundColor = green.withAlphaComponent(0.1)
+      rule.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
+      sheet.addArrangedSubview(rule)
+    }
+    let sale = shift.sales[index]
+    sheet.addArrangedSubview(
+      Receipt(
+        sale: sale, time: clock.string(from: sale.time),
+        loads: shift.loads, pictures: pictures
+      ) { edit(index) })
+  }
+  return sheet
+}
