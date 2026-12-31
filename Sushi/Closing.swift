@@ -27,6 +27,23 @@ class Closing: Page {
     add(
       label("开摊与收摊时间", 18), begin, end,
       label("按口味盘点。报废和赠送自留都不算收入。已记折价自动带入，只需增加漏记的部分。现金和电子支付统一按售价计算。"))
+    if shift.profit == nil {
+      add(
+        button("用当前档案补全缺失成本") { [unowned self] in
+          for index in shift.loads.indices where shift.loads[index].cost == nil {
+            let id = shift.loads[index].id
+            shift.loads[index].cost = book.cost(id)
+          }
+          for index in shift.supplies.indices where shift.supplies[index].price == 0 {
+            if let current = book.item(shift.supplies[index].id) {
+              shift.supplies[index].price = current.price
+              shift.supplies[index].size = current.size
+            }
+          }
+          refresh()
+          if shift.profit == nil { alert("请补齐原料制作记录和已使用耗材的价格后再试") }
+        })
+    }
     for r in shift.restocks {
       add(
         label(
@@ -40,7 +57,7 @@ class Closing: Page {
         label(l.name + "   ×\(l.count)    " + money(l.price), 19),
         label("详记 \(shift.logged(l.id)) 个，含折价 \(shift.recordedDiscounts(l).values.reduce(0,+)) 个"))
       let result = label("", 15, coral)
-      func show() {
+      let show = { [unowned self] in
         guard let a = shift.sheet[l.id] else { return }
         result.text = "售出 \(shift.sold(l)) 个，其中折价 \(a.discounted) 个    " + money(shift.amount(l))
         update()
