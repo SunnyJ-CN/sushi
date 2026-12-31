@@ -156,3 +156,22 @@ decorated.artwork = ["sticker":"sticker-crab","tray":"tray-egg"]
 let persisted = try JSONDecoder().decode(Item.self, from: JSONEncoder().encode(decorated))
 assert(persisted.artwork == decorated.artwork)
 print("通过：内置图库资源、俯视图筛选和配图选择持久化")
+
+var timeline = sushi[0]
+let earlier = Date(timeIntervalSince1970: 1_700_000_000)
+let later = earlier.addingTimeInterval(3600)
+timeline.batches = [
+  Batch(date: later, yield: 10, used: originalBatch.used),
+  Batch(date: earlier, yield: 20, used: second),
+  Batch(date: later, yield: 5, used: originalBatch.used),
+]
+assert(timeline.historyIndices == [2, 0, 1])
+let firstRow = timeline.historyIndices[0]
+timeline.batches[firstRow].yield = 6
+assert(timeline.production == 36)
+timeline.batches.remove(at: timeline.historyIndices[1])
+assert(timeline.batches.map(\.yield) == [20, 6])
+assert(timeline.production == 26 && timeline.average(timeline.parts.last!) == (140.0 + 100.0) / 26)
+timeline.batches.removeAll()
+assert(b.portionCost(timeline.parts[0], in: timeline) == nil)
+print("通过：制作记录倒序、同时间排序、编辑删除与用量重算")

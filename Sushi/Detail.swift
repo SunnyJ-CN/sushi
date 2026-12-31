@@ -2,6 +2,10 @@ import UIKit
 
 final class Detail: Page {
   var key = ""
+  private let table = UITableView(frame: .zero, style: .plain)
+  private var indices = [Int]()
+  override func makeScrollView() -> UIScrollView { table }
+
   private let ink = UIColor(red: 0.32, green: 0.23, blue: 0.16, alpha: 1)
   private let muted = UIColor(red: 0.39, green: 0.42, blue: 0.34, alpha: 1)
 
@@ -36,6 +40,14 @@ final class Detail: Page {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    table.dataSource = self
+    table.delegate = self
+    table.separatorStyle = .none
+    table.rowHeight = UITableView.automaticDimension
+    table.estimatedRowHeight = 90
+    table.contentInsetAdjustmentBehavior = .never
+    list.isLayoutMarginsRelativeArrangement = true
+    list.layoutMargins = UIEdgeInsets(top: 14, left: 14, bottom: 10, right: 14)
     view.addSubview(recordButton)
     NSLayoutConstraint.activate([
       recordButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -185,67 +197,112 @@ final class Detail: Page {
     } else if item.samples.isEmpty && !item.parts.isEmpty {
       add(label("当前配方还没有可用记录，记一批后更新成本。", 14, muted))
     }
-    for index in item.batches.indices.sorted(by: { item.batches[$0].date > item.batches[$1].date })
-    {
-      let sample = item.batches[index]
-      let matches = item.matchesRecipe(sample)
-      let ids = matches ? item.parts : sample.used.keys.sorted()
-      let text = ids.compactMap { id in
-        book.historicalItem(id).map { $0.name + " " + decimal(sample.used[id] ?? 0) + $0.unit }
-      }.joined(separator: "　")
-      let date = sample.date.formatted(.dateTime.year().month(.twoDigits).day().hour().minute())
-      let status = !matches ? "旧配方" : sample.enabled ? "" : "已排除"
-      let options = UIButton(type: .system)
-      options.setImage(UIImage(systemName: "ellipsis"), for: .normal)
-      options.accessibilityLabel = date + " 制作记录操作"
-      options.widthAnchor.constraint(equalToConstant: 44).isActive = true
-      options.heightAnchor.constraint(equalToConstant: 44).isActive = true
-      var actions = [
-        UIAction(title: "修正记录", image: UIImage(systemName: "pencil")) { [weak self] _ in
-          self?.editBatch(item, index)
-        }
-      ]
-      if matches {
-        actions.append(
-          UIAction(
-            title: sample.enabled ? "排除样本" : "恢复样本",
-            image: UIImage(systemName: sample.enabled ? "minus.circle" : "arrow.uturn.backward")
-          ) { [weak self] _ in
-            guard let self else { return }
-            if self.write({ db in
-              if let k = db.items.firstIndex(where: { $0.id == item.id }) {
-                db.items[k].batches[index].enabled.toggle()
-              }
-            }) {
-              self.refresh()
-            }
-          })
-      }
-      #if DEBUG
-        actions.append(
-          UIAction(title: "删除记录", image: UIImage(systemName: "trash"), attributes: .destructive) {
-            [weak self] _ in
-            self?.alert("删除这条制作记录并重新计算成本？") { [weak self] in
-              guard let self else { return }
-              if self.write({ db in
-                if let k = db.items.firstIndex(where: { $0.id == item.id }) {
-                  db.items[k].batches.remove(at: index)
-                }
-              }) {
-                self.refresh()
-              }
-            }
-          })
-      #endif
-      options.menu = UIMenu(children: actions)
-      options.showsMenuAsPrimaryAction = true
-      let heading = row(
-        label(date, 14, muted), label(String(sample.yield) + " " + item.unit, 17), options)
-      let record = card(heading, label(text, 14, muted))
-      record.spacing = 3
-      record.layoutMargins = UIEdgeInsets(top: 2, left: 14, bottom: 13, right: 10)
-      if !status.isEmpty { record.addArrangedSubview(label(status, 13, coral)) }
-      add(record)
+  }
+
+  override func refresh() {
+    super.refresh()
+    indices = book.item(key)?.historyIndices ?? []
+    table.reloadData()
+    resizeHeader()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    resizeHeader()
+  }
+
+  private func resizeHeader() {
+    let width = table.bounds.width
+    guard width > 0 else { return }
+    let size = list.systemLayoutSizeFitting(
+      CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel)
+    let frame = CGRect(x: 0, y: 0, width: width, height: ceil(size.height))
+    if list.frame.size != frame.size || table.tableHeaderView !== list {
+      list.frame = frame
+      table.tableHeaderView = list
     }
+  }
+}
+
+extension Detail: UITableViewDataSource, UITableViewDelegate {
+  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    indices.count
+  }
+  func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+    let cell =
+      tableView.dequeueReusableCell(withIdentifier: "batch")
+      ?? UITableViewCell(style: .default, reuseIdentifier: "batch")
+    guard let item = book.item(key) else { return cell }
+    let sample = item.batches[indices[path.row]]
+    let matches = item.matchesRecipe(sample)
+    let ids = matches ? item.parts : sample.used.keys.sorted()
+    let text = ids.compactMap { id in
+      book.historicalItem(id).map { $0.name + " " + decimal(sample.used[id] ?? 0) + $0.unit }
+    }.joined(separator: "　")
+    let date = sample.date.formatted(.dateTime.year().month(.twoDigits).day().hour().minute())
+    let status = !matches ? "旧配方" : sample.enabled ? "" : "已排除"
+    var content = cell.defaultContentConfiguration()
+    content.text = date + "    " + String(sample.yield) + item.unit
+    content.textProperties.font = .systemFont(ofSize: 16, weight: .semibold)
+    content.textProperties.color = green
+    content.secondaryText = status.isEmpty ? text : status + "　" + text
+    content.secondaryTextProperties.numberOfLines = 0
+    content.secondaryTextProperties.font = .systemFont(ofSize: 14)
+    content.secondaryTextProperties.color = status.isEmpty ? muted : coral
+    content.textToSecondaryTextVerticalPadding = 7
+    content.directionalLayoutMargins = .init(top: 18, leading: 28, bottom: 18, trailing: 6)
+    cell.contentConfiguration = content
+    var background = UIBackgroundConfiguration.listCell()
+    background.backgroundColor = .white
+    background.cornerRadius = 16
+    background.backgroundInsets = .init(top: 4, leading: 14, bottom: 4, trailing: 14)
+    cell.backgroundConfiguration = background
+    cell.accessoryType = .disclosureIndicator
+    cell.accessibilityHint = "编辑制作记录"
+    return cell
+  }
+
+  func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+    tableView.deselectRow(at: path, animated: true)
+    guard let item = book.item(key) else { return }
+    editBatch(item, indices[path.row])
+  }
+
+  func tableView(
+    _ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt path: IndexPath
+  ) -> UISwipeActionsConfiguration? {
+    guard let item = book.item(key) else { return nil }
+    let index = indices[path.row]
+    let sample = item.batches[index]
+    func action(_ title: String, delete: Bool) -> UIContextualAction {
+      let action = UIContextualAction(style: delete ? .destructive : .normal, title: title) {
+        [weak self] _, _, done in
+        guard let self, let k = self.book.items.firstIndex(where: { $0.id == item.id }),
+          self.book.items[k].batches.indices.contains(index)
+        else {
+          done(false)
+          return
+        }
+        let saved = self.write { db in
+          if delete {
+            db.items[k].batches.remove(at: index)
+          } else {
+            db.items[k].batches[index].enabled.toggle()
+          }
+        }
+        done(saved)
+        if saved { self.refresh() }
+      }
+      action.backgroundColor = delete ? coral : green
+      return action
+    }
+    var actions = [action("删除", delete: true)]
+    if item.matchesRecipe(sample) {
+      actions.append(action(sample.enabled ? "排除" : "恢复", delete: false))
+    }
+    let config = UISwipeActionsConfiguration(actions: actions)
+    config.performsFirstActionWithFullSwipe = false
+    return config
   }
 }

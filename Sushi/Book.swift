@@ -30,6 +30,13 @@ struct Item: Codable {
   var batches: [Batch] = []
   var perGuest = 1
   var artwork: [String: String]?
+  var historyIndices: [Int] {
+    batches.indices.sorted {
+      let left = batches[$0].date
+      let right = batches[$1].date
+      return left == right ? $0 > $1 : left > right
+    }
+  }
   func matchesRecipe(_ batch: Batch) -> Bool {
     Set(batch.used.keys) == Set(parts)
   }

@@ -154,7 +154,8 @@ extension UITextField {
 class Page: UIViewController {
   var hidesNavigationBar: Bool { false }
   let list = UIStackView()
-  let scroll = UIScrollView()
+  func makeScrollView() -> UIScrollView { UIScrollView() }
+  private(set) lazy var scroll = makeScrollView()
   let dock = UIStackView()
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -174,10 +175,8 @@ class Page: UIViewController {
     dock.spacing = 5
     dock.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(scroll)
-    scroll.addSubview(list)
     scroll.keyboardDismissMode = .onDrag
     scroll.translatesAutoresizingMaskIntoConstraints = false
-    list.translatesAutoresizingMaskIntoConstraints = false
     let g = view.safeAreaLayoutGuide
     let c = scroll.contentLayoutGuide
     NSLayoutConstraint.activate([
@@ -189,6 +188,11 @@ class Page: UIViewController {
       dock.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
       scroll.leftAnchor.constraint(equalTo: g.leftAnchor),
       scroll.rightAnchor.constraint(equalTo: g.rightAnchor),
+    ])
+    if scroll is UITableView { return }
+    scroll.addSubview(list)
+    list.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
       list.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -28),
       list.leftAnchor.constraint(equalTo: c.leftAnchor, constant: 14),
       list.rightAnchor.constraint(equalTo: c.rightAnchor, constant: -14),
