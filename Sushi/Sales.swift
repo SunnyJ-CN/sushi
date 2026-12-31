@@ -28,9 +28,8 @@ extension Stall {
     let tray = Tray(loads, selectable: true)
     let detail = label("", 16)
     let save = button("＋ 记一客", true) {}
-    weak var host = self
-    weak var submit = save
-    func record() {
+    detail.numberOfLines = 2
+    let record = { [weak host = self] in
       if !sale.pieces.isEmpty { sale.loose = 0 }
       var next = shift
       if let edit {
@@ -45,7 +44,7 @@ extension Stall {
         host?.scroll.contentOffset = .zero
       }
     }
-    func show() {
+    let show = { [weak submit = save] in
       let n = sale.pieces.values.reduce(0, +)
       detail.text =
         n == 0
@@ -58,8 +57,7 @@ extension Stall {
         ? "\(n) 个   " + money(sale.total) : "仅记客数" + (sale.loose > 0 ? " · \(sale.loose) 个" : "")
       submit?.configuration?.title = (edit == nil ? "＋ \(sale.guests) 客    " : "保存修改    ") + caption
     }
-    var saveAction: UIAction!
-    saveAction = UIAction { _ in record() }
+    let saveAction = UIAction { _ in record() }
     save.addAction(saveAction, for: .touchUpInside)
     var cursor = 0
     for l in loads {
@@ -71,35 +69,37 @@ extension Stall {
       sale.pieces = counts
       show()
     }
-    add(detail, tray, save)
+    add(tray)
+    dock.addArrangedSubview(detail)
+    dock.addArrangedSubview(save)
     if waiting > 0 { add(label("余量待核对 · 只扣除已选口味的销量", 13, coral)) }
     let prices = UIStackView()
     prices.axis = .vertical
     prices.spacing = 6
-    func renderPrices() {
+    func renderPrices(_ prices: UIStackView) {
       prices.arrangedSubviews.forEach { $0.removeFromSuperview() }
       for l in loads where l.count > 0 {
         prices.addArrangedSubview(
           card(
             label(l.name + "   余 \(l.count)   原价 " + money(l.price)),
-            priceBar(sale.prices[l.id] ?? l.price) { v in
+            priceBar(sale.prices[l.id] ?? l.price) { [weak prices] v in
               sale.prices[l.id] = min(l.price, v)
-              renderPrices()
+              if let prices { renderPrices(prices) }
               show()
             }))
       }
     }
-    renderPrices()
+    renderPrices(prices)
     func discount(_ f: (Int) -> Int) {
       for l in loads { sale.prices[l.id] = f(l.price) }
       show()
-      renderPrices()
+      renderPrices(prices)
     }
-    add(
+    dock.insertArrangedSubview(
       row(
         button("原价") { discount { $0 } }, button("每个减 1") { discount { max(0, $0 - 100) } },
         button("八折") { discount { Int((Double($0) * 0.8).rounded()) } },
-        button("清空") { [weak tray] in tray?.clear() }))
+        button("清空") { [weak tray] in tray?.clear() }), at: 1)
     let packRows = UIStackView()
     packRows.axis = .vertical
     func packs() {
@@ -157,5 +157,9 @@ extension Stall {
       }
     }
   }
-  func closeShift(_ shift: Shift) {let p=Closing();p.shift=shift;push(p,"收摊核对")}
+  func closeShift(_ shift: Shift) {
+    let p = Closing()
+    p.shift = shift
+    push(p, "收摊核对")
+  }
 }

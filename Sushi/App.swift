@@ -34,7 +34,7 @@ class Tabs: UITabBarController {
     let icons = [
       "takeoutbag.and.cup.and.straw", "leaf", "plus.circle.fill", "shippingbox", "chart.bar",
     ]
-    let pages: [Page] = [Catalog(.sushi),Catalog(.food),Stall(),Catalog(.pack),Dashboard()]
+    let pages: [Page] = [Catalog(.sushi), Catalog(.food), Stall(), Catalog(.pack), Dashboard()]
     viewControllers = pages.enumerated().map { i, p in
       p.title = names[i]
       let nav = UINavigationController(rootViewController: p)
@@ -100,11 +100,19 @@ extension UITextField {
 class Page: UIViewController {
   let list = UIStackView()
   let scroll = UIScrollView()
+  let dock = UIStackView()
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = paper
     list.axis = .vertical
     list.spacing = 14
+    view.addSubview(dock)
+    let minimum = dock.heightAnchor.constraint(equalToConstant: 0)
+    minimum.priority = .fittingSizeLevel
+    minimum.isActive = true
+    dock.axis = .vertical
+    dock.spacing = 5
+    dock.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(scroll)
     scroll.addSubview(list)
     scroll.keyboardDismissMode = .onDrag
@@ -114,7 +122,11 @@ class Page: UIViewController {
     let c = scroll.contentLayoutGuide
     NSLayoutConstraint.activate([
       scroll.topAnchor.constraint(equalTo: g.topAnchor),
-      scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      scroll.bottomAnchor.constraint(equalTo: dock.topAnchor),
+      dock.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 14),
+      dock.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -14),
+      dock.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      dock.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
       scroll.leftAnchor.constraint(equalTo: g.leftAnchor),
       scroll.rightAnchor.constraint(equalTo: g.rightAnchor),
       list.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -28),
@@ -129,6 +141,7 @@ class Page: UIViewController {
     refresh()
   }
   func refresh() {
+    dock.arrangedSubviews.forEach { $0.removeFromSuperview() }
     list.arrangedSubviews.forEach { $0.removeFromSuperview() }
     drawPage()
   }
