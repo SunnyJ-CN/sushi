@@ -123,5 +123,5 @@ class Stall: Page {
       id: item.id, name: item.name, count: n, price: previous?.price ?? item.price,
       cost: book.cost(item.id))
   }
-  func run(_ shift: Shift) { add(label("已开摊 " + shift.place)) }
+  var editingSale:Int?
 }
