@@ -83,6 +83,13 @@ struct Shift: Codable {
     #endif
   }
   var end: Date?
+  struct Position: Codable {
+    let latitude: Double
+    let longitude: Double
+    let accuracy: Double
+    var coordinates: String { String(format: "%.5f, %.5f", latitude, longitude) }
+  }
+  var position: Position?
   var place = ""
   var weather = ""
   var loads: [Load] = []

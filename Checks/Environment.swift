@@ -40,3 +40,16 @@ var testShift = Shift()
 #else
   assert(testShift.timestamp(now: now) == now)
 #endif
+
+#if !DEBUG
+  testShift.position = Shift.Position(latitude: 31.25, longitude: 121.5, accuracy: 12)
+  testShift.place = "测试摊位"
+  var production = Book()
+  production.active = testShift
+  try first.save(production)
+  let location = Journal(directory: sandbox).book.active
+  assert(location?.position?.coordinates == "31.25000, 121.50000")
+  assert(location?.position?.accuracy == 12 && location?.place == testShift.place)
+  assert(location?.start == testShift.start)
+  print("通过：正式场次的定位坐标、精度、地名和时间持久化")
+#endif

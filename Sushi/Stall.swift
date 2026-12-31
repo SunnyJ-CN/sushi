@@ -30,6 +30,9 @@ class Stall: Page, UIScrollViewDelegate {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close,
       primaryAction: UIAction { [weak self] _ in
+        #if !DEBUG
+          self?.stopLocating()
+        #endif
         self?.navigationController?.dismiss(animated: true)
       })
   }
@@ -41,9 +44,13 @@ class Stall: Page, UIScrollViewDelegate {
     scrollViewDidScroll(scroll)
   }
   var draft = Shift()
-  let place = field("地点，如河畔夜市")
-  let start = UIDatePicker()
-  var initialized = false
+  #if DEBUG
+    let place = field("地点，如河畔夜市")
+    let start = UIDatePicker()
+    var initialized = false
+  #else
+    var locationRequest: OpeningLocation?
+  #endif
   override func drawPage() {
     if let shift = book.active {
       title = "营业中"
@@ -51,20 +58,24 @@ class Stall: Page, UIScrollViewDelegate {
       return
     }
     title = "开始出摊"
-    if !initialized {
-      initialized = true
-      place.text = book.shifts.last?.place
-      start.date = Date()
-    }
+    #if DEBUG
+      if !initialized {
+        initialized = true
+        place.text = book.shifts.last?.place
+        start.date = Date()
+      }
+    #endif
     let items = book.items.filter { $0.kind == .sushi }
     draft.loads.removeAll { line in !items.contains { $0.id == line.id } }
     guard !items.isEmpty else { return add(card(label("先去寿司页添加口味。", 19))) }
-    add(
-      card(
-        place, start,
-        choice(["天气", "晴", "阴", "雨", "雪"], selected: draft.weather) { [unowned self] in
-          draft.weather = $0 == "天气" ? "" : $0
-        }))
+    let weather = choice(["天气", "晴", "阴", "雨", "雪"], selected: draft.weather) { [unowned self] in
+      draft.weather = $0 == "天气" ? "" : $0
+    }
+    #if DEBUG
+      add(card(place, start, weather))
+    #else
+      add(card(label("开始营业时自动记录时间和当前位置", 14), weather))
+    #endif
     if let previous = book.shifts.last {
       add(
         button("沿用上次清单") { [unowned self] in
@@ -129,13 +140,23 @@ class Stall: Page, UIScrollViewDelegate {
         #endif
         next.supplies = book.items.filter { $0.kind == .pack }
         for i in next.loads.indices { next.loads[i].cost = book.cost(next.loads[i].id) }
-        if write({ $0.active = next }) {
-          draft = Shift()
-          initialized = false
-          refresh()
-          scroll.contentOffset = .zero
-        }
+        #if DEBUG
+          self.openStall(next)
+        #else
+          self.locate(next)
+        #endif
       })
+  }
+  func openStall(_ next: Shift) {
+    guard book.active == nil else { return }
+    if write({ $0.active = next }) {
+      draft = Shift()
+      #if DEBUG
+        initialized = false
+      #endif
+      refresh()
+      scroll.contentOffset = .zero
+    }
   }
   let summary = label("", 20)
   let preview = Tray([])
