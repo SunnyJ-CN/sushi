@@ -128,7 +128,7 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
     for i in first..<upper {
       let r = m.rect(i)
       guard dirty.intersects(r), let l = load(at: i) else { continue }
-      if let image = images[l.id] { image.draw(in: r) } else { Self.paint(l.name, r) }
+      images[l.id]?.draw(in: r)
       if selected.contains(i) {
         coral.setStroke()
         let path = UIBezierPath(roundedRect: r, cornerRadius: r.width / 2)
@@ -140,32 +140,6 @@ final class Tray: UIView, UIGestureRecognizerDelegate {
         UIImage(systemName: "checkmark")?.withTintColor(.white, renderingMode: .alwaysOriginal)
           .draw(in: dot.insetBy(dx: 3, dy: 3))
       }
-    }
-  }
-  static func paint(_ name: String, _ r: CGRect) {
-    let seed = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-    let hue: CGFloat =
-      name.contains("肉松")
-      ? 0.082
-      : name.contains("三文鱼")
-        ? 0.04 : name.contains("玉米") ? 0.125 : name.contains("蟹") ? 0.99 : CGFloat(seed % 100) / 100
-    for j in 0...2 {
-      let b = r.insetBy(dx: CGFloat(j) * r.width * 0.065, dy: CGFloat(j) * r.width * 0.065)
-      [
-        UIColor(red: 0.13, green: 0.2, blue: 0.16, alpha: 1), paper,
-        UIColor(hue: hue, saturation: 0.64, brightness: 0.94, alpha: 1),
-      ][j].setFill()
-      UIBezierPath(roundedRect: b, cornerRadius: b.width / 2).fill()
-    }
-    for k in 0..<15 {
-      let x = CGFloat((k * 7 + seed) % 13) / 13
-      let y = CGFloat(k) / 15
-      (k % 3 == 0 ? green : paper).withAlphaComponent(0.72).setFill()
-      UIBezierPath(
-        ovalIn: CGRect(
-          x: r.minX + r.width * (0.23 + x * 0.45), y: r.minY + r.height * (0.19 + y * 0.57),
-          width: r.width * 0.13, height: r.width * 0.1)
-      ).fill()
     }
   }
 }

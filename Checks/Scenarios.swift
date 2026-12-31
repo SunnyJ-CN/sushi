@@ -100,3 +100,13 @@ for name in supplyIcons {
   assert(FileManager.default.fileExists(atPath: "Sushi/Assets.xcassets/"+name+".imageset/"+name+".png"))
 }
 print("通过：四种预置耗材分别匹配独立的离线图标")
+
+for art in Artwork.allCases {
+  assert(art.asset(for: "待配图") == Artwork.placeholder)
+}
+assert(Artwork.icon(for: .pack).asset(for: "餐盒") == "pack-box")
+assert(Artwork.icon(for: .sushi).asset(for: "肉松寿司") == "sticker-floss")
+assert(Artwork.icon(for: .food).asset(for: "饭团") == "ingredient-ball")
+assert(Artwork.tray.asset(for: "海草寿司") == "tray-wakame")
+assert(FileManager.default.fileExists(atPath: "Sushi/Assets.xcassets/mystery.imageset/mystery.png"))
+print("通过：三类档案和摆盘的内置配图与默认图")

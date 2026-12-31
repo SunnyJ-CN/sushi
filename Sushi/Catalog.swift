@@ -226,13 +226,14 @@ class Editor: Page {
   }
 }
 class Detail: Page {
+  var selectedArtwork: Artwork?
   var key = ""
   override func drawPage() {
     guard let i = book.item(key) else { return }
     title = i.name
     add(
       card(
-        i.kind == .pack ? row(thumbnail(i), label(i.name, 24)) : label(i.name, 24),
+        label(i.name, 24),
         label("单位成本  " + (book.cost(key).map { "¥" + yuan($0, precision: 4) } ?? "待记录")),
         button("编辑资料") { [unowned self] in
           let p = Editor()
@@ -250,6 +251,6 @@ class Detail: Page {
         }
       }
     }
-    if i.kind != .pack { illustrations(i) }
+    illustrations(i)
   }
 }
